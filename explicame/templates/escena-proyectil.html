@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Tiro parabólico · ExplicaMe</title>
+<!-- Plantilla ExplicaMe sobre el motor videos-explicativos-claude (motor/ se sirve desde la skill). Los números los inyecta video_input.py -->
+<link rel="stylesheet" href="motor/explica.css">
+<script src="voz/timeline.js"></script>
+<script src="motor/explica.js"></script>
+<script src="motor/materiales.js"></script>
+<style>
+  .tag { font-family: 'Bricolage'; font-weight: 700; font-size: 54px; fill: var(--linea); letter-spacing: -1px; }
+  .tag.ac { fill: var(--acento); } .tag.ag { fill: var(--agua); } .tag.ok { fill: var(--ok); }
+  .tagp { font-family: 'Mono'; font-weight: 700; font-size: 34px; fill: var(--tenue); letter-spacing: 2px; }
+  .flecha { fill: none; stroke-width: 9; stroke-linecap: round; }
+  .punta { stroke: none; }
+  .suelo { stroke: var(--metal); stroke-width: 5; }
+</style></head>
+<body><div id="lienzo">
+  <div class="rejilla"></div>
+  <svg id="mundo-svg" viewBox="0 0 1080 1920"><g id="cam"><g id="contenido">
+    <!-- A · descomposición de la velocidad -->
+    <g id="A">
+      <path id="aProy" class="lf" stroke-dasharray="10 12" d=""/>
+      <g id="aV0"><line id="aV0l" class="flecha" stroke="#FF8A5B"/><polygon id="aV0h" class="punta" fill="#FF8A5B"/></g>
+      <g id="aVx"><line id="aVxl" class="flecha" stroke="#4FB3FF"/><polygon id="aVxh" class="punta" fill="#4FB3FF"/></g>
+      <g id="aVy"><line id="aVyl" class="flecha" stroke="#8BD96B"/><polygon id="aVyh" class="punta" fill="#8BD96B"/></g>
+      <path id="aArc" class="lf ac" d=""/>
+      <text id="tV0" class="tag ac" text-anchor="end"></text>
+      <text id="tVx" class="tag ag" text-anchor="middle"></text>
+      <text id="tVy" class="tag" fill="#8BD96B" style="fill:#8BD96B" text-anchor="start"></text>
+      <text id="tAng" class="tagp"></text>
+    </g>
+    <!-- B · trayectoria -->
+    <g id="B">
+      <line id="suelo" class="suelo"/>
+      <path id="trayFondo" class="lf" stroke-dasharray="6 14" style="stroke:rgba(243,238,230,.35)" d=""/>
+      <path id="trail" class="l ac" d=""/>
+      <line id="cotaH" class="lf" style="stroke:#5BE49B" stroke-dasharray="8 8"/>
+      <text id="tHmax" class="tag ok" text-anchor="start"></text>
+      <line id="cotaR" class="l" style="stroke:#4FB3FF"/>
+      <text id="tR" class="tag ag" text-anchor="middle"></text>
+      <g id="gravedad"><line id="gl" class="flecha" stroke="#FF5A5F"/><polygon id="gh" class="punta" fill="#FF5A5F"/><text id="tG" class="tagp" style="fill:#FF5A5F"></text></g>
+      <circle id="bola" r="22" fill="#FF8A5B" stroke="#F3EEE6" stroke-width="4"/>
+      <text id="tT" class="tag" text-anchor="middle"></text>
+    </g>
+  </g></g></svg>
+  <div id="titular" class="titular" style="top:170px">¿Hasta dónde <em>llega</em>?</div>
+  <div id="subs"></div>
+  <div id="barra" class="progreso"></div>
+</div>
+<script>
+/*__NUMS__*/
+X.listo(() => {
+  const $ = (id) => document.getElementById(id);
+  const fmt = (x, d = 1) => x.toFixed(d).replace('.', ',');
+  const set = (el, o) => Object.entries(o).forEach(([k, v]) => el.setAttribute(k, v));
+  // ---- geometría ----
+  const O = { x: 190, y: 800 }, L = 440, a = N.A_RAD;
+  const tip = { x: O.x + L * Math.cos(a), y: O.y - L * Math.sin(a) };
+  const head = (poly, x1, y1, x2, y2, s = 26) => {
+    const ang = Math.atan2(y2 - y1, x2 - x1), p = (da, r) => `${(x2 - r * Math.cos(ang + da)).toFixed(1)},${(y2 - r * Math.sin(ang + da)).toFixed(1)}`;
+    set(poly, { points: `${x2},${y2} ${p(0.42, s)} ${p(-0.42, s)}` });
+  };
+  const line = (l, h, x1, y1, x2, y2) => { set(l, { x1, y1, x2: x2 - 12 * Math.cos(Math.atan2(y2 - y1, x2 - x1)), y2: y2 - 12 * Math.sin(Math.atan2(y2 - y1, x2 - x1)) }); head(h, x1, y1, x2, y2); };
+  line($('aV0l'), $('aV0h'), O.x, O.y, tip.x, tip.y);
+  line($('aVxl'), $('aVxh'), O.x, O.y + 40, tip.x, O.y + 40);
+  line($('aVyl'), $('aVyh'), tip.x + 40, O.y, tip.x + 40, tip.y);
+  set($('aProy'), { d: `M${tip.x} ${tip.y} L${tip.x} ${O.y} M${tip.x} ${tip.y} L${tip.x + 40} ${tip.y}` });
+  set($('aArc'), { d: `M${O.x + 120} ${O.y} A120 120 0 0 0 ${O.x + 120 * Math.cos(a)} ${O.y - 120 * Math.sin(a)}` });
+  set($('tV0'), { x: tip.x - 20, y: tip.y - 130 }); $('tV0').textContent = `v₀ = ${fmt(N.V0, N.V0 % 1 ? 1 : 0)} m/s`;
+  set($('tVx'), { x: (O.x + tip.x) / 2, y: O.y + 120 }); $('tVx').textContent = `vx = ${fmt(N.VX)} m/s`;
+  set($('tVy'), { x: tip.x + 85, y: (O.y + tip.y) / 2 + 20 }); $('tVy').textContent = `vy = ${fmt(N.VY)}`;
+  set($('tAng'), { x: O.x + 140, y: O.y - 22 }); $('tAng').textContent = `${fmt(N.ANG, N.ANG % 1 ? 1 : 0)}°`;
+  // trayectoria B (escala 1:1 en ambos ejes)
+  const gy = 1330, x0 = 90, s = Math.min(900 / N.RANGE, 360 / Math.max(N.H_MAX, 1));
+  const P = (tp) => ({ x: x0 + s * N.VX * tp, y: gy - s * Math.max(0, N.H0 + N.VY * tp - 0.5 * N.G * tp * tp) });
+  const dPath = (t1) => { let d = ''; const n = 70; for (let i = 0; i <= n; i++) { const p = P(t1 * i / n); d += (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1); } return d; };
+  set($('suelo'), { x1: 60, y1: gy + 22, x2: 1020, y2: gy + 22 });
+  set($('trayFondo'), { d: dPath(N.T_FLIGHT) });
+  const ap = P(N.T_APEX), end = P(N.T_FLIGHT);
+  set($('cotaH'), { x1: ap.x, y1: ap.y, x2: ap.x, y2: gy + 22 });
+  set($('tHmax'), { x: ap.x + 24, y: (ap.y + gy) / 2 + 20 }); $('tHmax').textContent = `h = ${fmt(N.H_MAX)} m`;
+  set($('cotaR'), { x1: x0, y1: gy + 70, x2: end.x, y2: gy + 70 });
+  set($('tR'), { x: (x0 + end.x) / 2, y: gy + 140 }); $('tR').textContent = `alcance = ${fmt(N.RANGE)} m`;
+  line($('gl'), $('gh'), x0 + 60, gy - 250, x0 + 60, gy - 140);
+  set($('tG'), { x: x0 + 85, y: gy - 190 }); $('tG').textContent = `g = ${fmt(N.G)}`;
+  set($('tT'), { x: (x0 + end.x) / 2, y: gy - 330 });
+
+  // ---- anclas (palabras de voz.txt) ----
+  const A = {
+    desc: X.debe(X.en('descompón'), 'descompón'),
+    hor: X.debe(X.en('horizontal'), 'horizontal'),
+    ver: X.debe(X.en('vertical'), 'vertical'),
+    grav: X.debe(X.en('gravedad'), 'gravedad'),
+    arr: X.debe(X.en('arriba'), 'arriba'),
+    max: X.debe(X.en('máxima'), 'máxima'),
+    vuelo: X.debe(X.en('vuelo'), 'vuelo'),
+    mult: X.debe(X.en('Multiplica'), 'Multiplica'),
+    alc: X.debe(X.en('alcance'), 'alcance'),
+  };
+  const camaras = [
+    { t: 0, x: 540, y: 1060, z: 1.0 },
+    { t: A.desc - 0.2, x: 440, y: 650, z: 1.25 },
+    { t: A.grav - 0.6, x: 540, y: 1100, z: 1.0 },
+    { t: A.arr - 0.2, x: ap.x, y: ap.y + 20, z: 1.1 },
+    { t: A.vuelo + 0.2, x: 540, y: 1100, z: 1.0 },
+    { t: A.alc, x: 540, y: 1100, z: 1.0 },
+  ];
+  camaras.slice(1).forEach((c) => X.sonido(c.t - 0.3, 'whoosh', 0.6));
+  [A.hor, A.ver, A.grav, A.max, A.alc].forEach((t) => X.sonido(t, 'pop', 0.6));
+  const subs = X.subtitulos($('subs'), { max: 3, y: 1470, claves: ['horizontal', 'vertical', 'gravedad', 'arriba', 'máxima', 'alcance', 'trayectoria'] });
+  // tiempo físico según la narración: despegue en «gravedad», vértice en «arriba», aterrizaje en «Multiplica»
+  const phys = (t) => t <= A.grav ? 0 : t < A.arr ? N.T_APEX * (t - A.grav) / (A.arr - A.grav)
+    : t < A.mult ? N.T_APEX + (N.T_FLIGHT - N.T_APEX) * (t - A.arr) / (A.mult - A.arr) : N.T_FLIGHT;
+
+  return (t) => {
+    X.camara($('cam'), t, camaras);
+    $('barra').style.width = (100 * t / X.dur).toFixed(2) + '%';
+    X.anima($('titular'), t, { entra: 0, dur: 0.5, sale: A.desc - 0.25, desde: { y: -30, blur: 16, s: 0.96 } });
+    // 0 s: la trayectoria ya se está dibujando
+    X.traza($('trayFondo'), t, 0.05, 1.6);
+    X.anima($('suelo'), t, { entra: 0, dur: 0.4 });
+    // A
+    X.traza($('aV0l'), t, A.desc, 0.6); X.anima($('aV0h'), t, { entra: A.desc + 0.45, dur: 0.25 }); X.anima($('tV0'), t, { entra: A.desc + 0.3, dur: 0.4, desde: { y: 14, blur: 8 } });
+    X.anima($('aArc'), t, { entra: A.desc + 0.5, dur: 0.3 }); X.anima($('tAng'), t, { entra: A.desc + 0.5, dur: 0.3 });
+    X.anima($('aProy'), t, { entra: A.hor - 0.3, dur: 0.4 });
+    X.traza($('aVxl'), t, A.hor, 0.5); X.anima($('aVxh'), t, { entra: A.hor + 0.4, dur: 0.2 }); X.anima($('tVx'), t, { entra: A.hor + 0.2, dur: 0.4, desde: { y: 14, blur: 8 } });
+    X.traza($('aVyl'), t, A.ver, 0.5); X.anima($('aVyh'), t, { entra: A.ver + 0.4, dur: 0.2 }); X.anima($('tVy'), t, { entra: A.ver + 0.2, dur: 0.4, desde: { y: 14, blur: 8 } });
+    // B
+    X.anima($('gravedad'), t, { entra: A.grav - 0.2, dur: 0.4, desde: { y: -16, blur: 8 } });
+    const tp = phys(t), b = P(tp), vis = t >= A.grav - 0.4;
+    $('bola').setAttribute('cx', (vis ? b.x : P(0).x).toFixed(1)); $('bola').setAttribute('cy', (vis ? b.y : P(0).y).toFixed(1));
+    $('bola').style.opacity = t < 0.3 ? X.seg(t, 0, 0.3) : 1;
+    $('trail').setAttribute('d', tp > 0 ? dPath(tp) : '');
+    X.anima($('cotaH'), t, { entra: A.max - 0.2, dur: 0.4 }); X.anima($('tHmax'), t, { entra: A.max, dur: 0.4, desde: { x: -12, blur: 8 } });
+    X.traza($('cotaR'), t, A.alc - 0.1, 0.7); X.anima($('tR'), t, { entra: A.alc + 0.1, dur: 0.5, desde: { y: 16, blur: 8 } });
+    $('tT').textContent = t >= A.vuelo ? `t = ${fmt(N.T_FLIGHT)} s` : ''; X.anima($('tT'), t, { entra: A.vuelo, dur: 0.4, desde: { y: 10, blur: 6 } });
+    subs.dibuja(t);
+  };
+});
+</script></body></html>

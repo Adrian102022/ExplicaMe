@@ -1,0 +1,55 @@
+{
+ "dur": 37.519999999999996,
+ "eventos": [
+  {
+   "t": 4.841,
+   "tipo": "whoosh",
+   "ganancia": 0.6
+  },
+  {
+   "t": 12.242,
+   "tipo": "whoosh",
+   "ganancia": 0.6
+  },
+  {
+   "t": 15.741,
+   "tipo": "whoosh",
+   "ganancia": 0.6
+  },
+  {
+   "t": 25.71,
+   "tipo": "whoosh",
+   "ganancia": 0.6
+  },
+  {
+   "t": 31.177,
+   "tipo": "whoosh",
+   "ganancia": 0.6
+  },
+  {
+   "t": 7.263,
+   "tipo": "pop",
+   "ganancia": 0.6
+  },
+  {
+   "t": 10.768,
+   "tipo": "pop",
+   "ganancia": 0.6
+  },
+  {
+   "t": 13.142,
+   "tipo": "pop",
+   "ganancia": 0.6
+  },
+  {
+   "t": 21.604,
+   "tipo": "pop",
+   "ganancia": 0.6
+  },
+  {
+   "t": 31.477,
+   "tipo": "pop",
+   "ganancia": 0.6
+  }
+ ]
+}

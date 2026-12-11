@@ -1,0 +1,56 @@
+from enum import StrEnum
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class Action(StrEnum):
+    PREPARE = "prepare"
+    VOICE = "voice"
+    RENDER = "render"
+
+
+class Settings(BaseModel):
+    subject: str = Field(default="auto", pattern=r"^(auto|physics)$")
+    audience: str = Field(default="students", pattern=r"^(students|general|advanced)$")
+    format: str = Field(default="vertical", pattern=r"^(vertical|landscape)$")
+    style: str = Field(default="visual", pattern=r"^(visual|steps|conceptual)$")
+
+
+class ProjectInput(Settings):
+    prompt: str = Field(min_length=10, max_length=4000)
+
+    @field_validator("prompt", mode="before")
+    @classmethod
+    def trim_prompt(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class GenerateRequest(BaseModel):
+    action: Action = Action.PREPARE
+
+
+class ProjectStatus(BaseModel):
+    id: str
+    status: str
+    phase: str
+    stage: int
+    error: str | None
+    video_seconds: float | None
+    video_url: str | None
+    download_url: str | None
+    narration_url: str | None
+
+
+class ProjectSummary(ProjectStatus):
+    title: str
+    topic: str
+    created_at: str
+    settings: Settings
+
+
+class Project(ProjectSummary):
+    prompt: str
+    attachments: list[dict]
+    explanation: dict | None

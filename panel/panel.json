@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "id": "explicame-problemas",
+  "name": "ExplicaMe",
+  "version": "0.1.0",
+  "description": "Recibe un problema de física y prepara su vídeo explicativo vertical.",
+  "author": "ExplicaMe",
+  "category": "productivity",
+  "permissions": ["agent"],
+  "sdk": 8,
+  "contributes": {
+    "panel": { "entry": "index.html", "scope": "workspace", "size": { "width": 430, "height": 880 } }
+  },
+  "agent": {
+    "summary": "Guarda problemas de física, su solución calculada, el guion y el estado del vídeo. No renderiza ni genera voz.",
+    "actions": [
+      {
+        "name": "submit_problem", "kind": "write",
+        "description": "Registra un problema de física recibido (texto libre) como trabajo nuevo.",
+        "input": { "type": "object", "properties": {
+          "job_id": { "type": "string", "maxLength": 80 },
+          "problem_text": { "type": "string", "maxLength": 2000 } },
+          "required": ["job_id", "problem_text"], "additionalProperties": false }
+      },
+      {
+        "name": "get_pending_job", "kind": "read",
+        "description": "Devuelve el trabajo más antiguo cuyo estado es 'received' (sin resolver), si existe.",
+        "input": { "type": "object", "properties": { "include_all": { "type": "boolean" } }, "additionalProperties": false },
+        "output": { "type": "object", "properties": {
+          "found": { "type": "boolean" },
+          "job_id": { "type": "string", "maxLength": 80 },
+          "status": { "type": "string", "maxLength": 40 },
+          "problem_text": { "type": "string", "maxLength": 2000 } },
+          "required": ["found"], "additionalProperties": false }
+      },
+      {
+        "name": "save_solution", "kind": "write",
+        "description": "Guarda la solución calculada por el motor externo: resultados y pasos con fórmula, sustitución, valor y unidad.",
+        "input": { "type": "object", "properties": {
+          "job_id": { "type": "string", "maxLength": 80 },
+          "results": { "type": "object", "properties": {
+            "vx": { "type": "number", "minimum": 0, "maximum": 100000 },
+            "vy0": { "type": "number", "minimum": 0, "maximum": 100000 },
+            "t_apex": { "type": "number", "minimum": 0, "maximum": 100000 },
+            "h_max": { "type": "number", "minimum": 0, "maximum": 1000000 },
+            "t_flight": { "type": "number", "minimum": 0, "maximum": 100000 },
+            "range": { "type": "number", "minimum": 0, "maximum": 10000000 } },
+            "required": ["vx", "vy0", "t_apex", "h_max", "t_flight", "range"], "additionalProperties": false },
+          "steps": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": {
+            "id": { "type": "string", "maxLength": 40 },
+            "title": { "type": "string", "maxLength": 120 },
+            "formula": { "type": "string", "maxLength": 120 },
+            "substitution": { "type": "string", "maxLength": 160 },
+            "value": { "type": "number", "minimum": 0, "maximum": 10000000 },
+            "unit": { "type": "string", "maxLength": 10 } },
+            "required": ["id", "title", "formula", "substitution", "value", "unit"], "additionalProperties": false } } },
+          "required": ["job_id", "results", "steps"], "additionalProperties": false }
+      },
+      {
+        "name": "save_script", "kind": "write",
+        "description": "Guarda el guion pedagógico (90-120 palabras) para la voz en off.",
+        "input": { "type": "object", "properties": {
+          "job_id": { "type": "string", "maxLength": 80 },
+          "script_text": { "type": "string", "maxLength": 1500 } },
+          "required": ["job_id", "script_text"], "additionalProperties": false }
+      },
+      {
+        "name": "set_video_status", "kind": "write",
+        "description": "Actualiza el estado del vídeo y una nota breve (por ejemplo, el paso humano pendiente).",
+        "input": { "type": "object", "properties": {
+          "job_id": { "type": "string", "maxLength": 80 },
+          "status": { "type": "string", "maxLength": 20, "enum": ["received", "solved", "scripted", "voice_pending", "voice_ready", "rendering", "rendered", "failed"] },
+          "detail": { "type": "string", "maxLength": 300 } },
+          "required": ["job_id", "status"], "additionalProperties": false }
+      },
+      {
+        "name": "get_job", "kind": "read",
+        "description": "Consulta un trabajo: estado, resultados, guion y nota.",
+        "input": { "type": "object", "properties": { "job_id": { "type": "string", "maxLength": 80 } }, "required": ["job_id"], "additionalProperties": false },
+        "output": { "type": "object", "properties": {
+          "found": { "type": "boolean" },
+          "job_id": { "type": "string", "maxLength": 80 },
+          "status": { "type": "string", "maxLength": 40 },
+          "detail": { "type": "string", "maxLength": 300 },
+          "script_words": { "type": "integer", "minimum": 0, "maximum": 1000 },
+          "script_text": { "type": "string", "maxLength": 1500 },
+          "step_count": { "type": "integer", "minimum": 0, "maximum": 12 } },
+          "required": ["found"], "additionalProperties": false }
+      }
+    ]
+  }
+}

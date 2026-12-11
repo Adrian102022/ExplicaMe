@@ -1,0 +1,10 @@
+{
+  "text": "Un balón se lanza desde el suelo con una velocidad de 20 m/s y un ángulo de 40° sobre la horizontal. Calcula el tiempo de vuelo, la altura máxima y el alcance. Usa g = 9,8 m/s².",
+  "inputs": {
+    "v0": 20.0,
+    "angle_deg": 40.0,
+    "h0": 0.0,
+    "g": 9.8,
+    "object_name": "balón"
+  }
+}

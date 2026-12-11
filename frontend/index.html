@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f0">
+  <title>ExplicaMe</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir al contenido</a>
+  <header class="topbar">
+    <div class="shell header-inner">
+      <a class="brand" href="#crear">
+        <span class="brand-icon"><svg aria-hidden="true"><use href="/static/assets/icons.svg#brand"/></svg></span>
+        <span>Explica<span class="brand-me">Me</span></span>
+      </a>
+      <nav aria-label="Navegación principal">
+        <a href="#crear" aria-current="page"><svg aria-hidden="true"><use href="/static/assets/icons.svg#pen"/></svg> Crear<span class="nav-extra">&nbsp;explicación</span></a>
+        <a href="#proyectos"><svg aria-hidden="true"><use href="/static/assets/icons.svg#folder"/></svg> Proyectos</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="shell" tabindex="-1">
+    <section id="create-view" aria-labelledby="create-heading">
+      <div class="hero">
+        <div class="hero-copy">
+          <h1 id="create-heading" tabindex="-1">Convierte cualquier idea en una <em>explicación visual.</em></h1>
+          <p>Describe un problema, comparte un concepto o añade un video. Nosotros preparamos la explicación.</p>
+        </div>
+        <figure class="diagram">
+          <div class="diagram-title">
+            <svg aria-hidden="true"><use href="/static/assets/icons.svg#trend"/></svg>
+            <figcaption>Tiro parabólico</figcaption>
+          </div>
+          <canvas id="trajectory" role="img" aria-label="Ejemplo de tiro parabólico con una curva desde el lanzamiento hasta el suelo."></canvas>
+          <div class="diagram-note"><span class="dot"></span> Trayectoria de lanzamiento</div>
+        </figure>
+      </div>
+
+      <div class="workspace">
+        <form id="create-form" class="card composer" enctype="multipart/form-data">
+          <div class="prompt-header">
+            <label for="prompt">¿Qué quieres explicar hoy?</label>
+            <span id="counter" aria-hidden="true">0 / 4,000</span>
+          </div>
+          <textarea id="prompt" name="prompt" required minlength="10" maxlength="4000" rows="4"
+            aria-describedby="prompt-help"
+            placeholder="Por ejemplo: Una pelota sale del suelo a 20 m/s con un ángulo de 40°. ¿Hasta dónde llega?"></textarea>
+          <p id="prompt-help" class="field-help">Por ahora puedes crear explicaciones de tiro parabólico.</p>
+
+          <div class="attachment-actions">
+            <button type="button" class="secondary" id="pick-video"><svg aria-hidden="true"><use href="/static/assets/icons.svg#video"/></svg> Añadir video</button>
+            <button type="button" class="secondary" id="pick-materials"><svg aria-hidden="true"><use href="/static/assets/icons.svg#image"/></svg> Añadir imagen o documento</button>
+            <input id="video-file" type="file" name="video" accept=".mp4,.mov" hidden>
+            <input id="material-files" type="file" name="materials" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt" multiple hidden>
+          </div>
+          <ul id="selected-files" class="selected-files" aria-label="Archivos adjuntos" hidden></ul>
+          <p id="file-note" class="field-help" hidden>Los archivos se guardan como referencia en tu proyecto.</p>
+
+          <details class="customize">
+            <summary><svg aria-hidden="true"><use href="/static/assets/icons.svg#sliders"/></svg> Personalizar <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
+            <div class="settings">
+              <label>Materia<select name="subject"><option value="auto">Automática</option><option value="physics">Física</option></select></label>
+              <label>Público<select name="audience"><option value="students">Estudiantes</option><option value="general">Público general</option><option value="advanced">Avanzado</option></select></label>
+              <label>Formato<select name="format"><option value="vertical">Vertical (9:16)</option><option value="landscape">Horizontal (16:9)</option></select></label>
+              <label>Estilo<select name="style"><option value="visual">Demostración visual</option><option value="steps">Paso a paso</option><option value="conceptual">Conceptual</option></select></label>
+            </div>
+            <p class="field-help">La explicación usa una demostración visual. Guardamos tus preferencias de público y estilo en el proyecto.</p>
+          </details>
+          <p class="error" id="create-error" role="alert" hidden></p>
+          <div class="form-footer">
+            <button type="submit" class="primary" id="create-button">Crear mi explicación <svg aria-hidden="true"><use href="/static/assets/icons.svg#right"/></svg></button>
+          </div>
+        </form>
+
+        <aside class="card examples" aria-labelledby="example-heading">
+          <div class="section-icon"><svg aria-hidden="true"><use href="/static/assets/icons.svg#document"/></svg></div>
+          <h2 id="example-heading">Prueba con un ejemplo</h2>
+          <p>Elige un problema para partir de un enunciado listo para editar.</p>
+          <button type="button" class="example" data-example="ball">
+            <span><strong>El tiro de una pelota</strong><small>Lanzamiento a 20 m/s y 40°</small></span>
+            <svg aria-hidden="true"><use href="/static/assets/icons.svg#external"/></svg>
+          </button>
+          <button type="button" class="example" data-example="height">
+            <span><strong>Una piedra desde una altura</strong><small>Lanzamiento desde 5 metros</small></span>
+            <svg aria-hidden="true"><use href="/static/assets/icons.svg#external"/></svg>
+          </button>
+        </aside>
+      </div>
+    </section>
+
+    <section id="history-view" aria-labelledby="history-heading" hidden>
+      <div class="page-heading">
+        <div><h1 id="history-heading" tabindex="-1">Mis proyectos</h1><p>Consulta tus explicaciones y retoma las que tengas pendientes.</p></div>
+        <a class="primary" href="#crear"><svg aria-hidden="true"><use href="/static/assets/icons.svg#pen"/></svg> Nueva explicación</a>
+      </div>
+      <div id="history-content" aria-live="polite"></div>
+    </section>
+
+    <section id="project-view" aria-labelledby="project-heading" hidden>
+      <a href="#proyectos" class="back"><svg aria-hidden="true"><use href="/static/assets/icons.svg#left"/></svg> Mis proyectos</a>
+      <div class="page-heading project-heading">
+        <div><h1 id="project-heading" tabindex="-1">Explicación</h1><p id="project-date"></p></div>
+        <span id="project-status" class="badge" role="status"></span>
+      </div>
+      <p class="error" id="project-error" role="alert" hidden></p>
+      <div class="project-grid">
+        <aside class="card progress" aria-labelledby="progress-heading">
+          <h2 id="progress-heading">Progreso</h2>
+          <ol id="stages" class="stages"></ol>
+        </aside>
+        <div class="project-content">
+          <article class="card project-body" id="project-body" aria-labelledby="project-detail-title" hidden>
+            <h2 id="project-detail-title"></h2>
+            <p id="project-message"></p>
+            <div id="project-action"></div>
+          </article>
+          <article class="card result" id="result" hidden aria-labelledby="video-heading">
+            <div class="result-header"><div><h2 id="video-heading">Video de ensayo</h2><p id="duration"></p></div>
+              <a class="primary" id="download"><svg aria-hidden="true"><use href="/static/assets/icons.svg#download"/></svg> Descargar MP4</a>
+            </div>
+            <video id="player" controls playsinline preload="metadata" aria-label="Video de ensayo"></video>
+            <p class="field-help">El video usa la voz de Windows para revisar el resultado antes de publicar.</p>
+          </article>
+          <article class="card explanation" id="explanation" hidden aria-labelledby="script-heading">
+            <h2 id="script-heading">Guion de la explicación</h2>
+            <dl id="measurements" class="measurements"></dl>
+            <p id="script-text"></p>
+            <details class="customize"><summary>Ver plan de escenas <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary><ol id="scene-list"></ol></details>
+          </article>
+          <details class="card original" id="original" hidden>
+            <summary>Enunciado y archivos <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
+            <p id="original-text"></p>
+            <ul id="original-files" class="plain-list"></ul>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

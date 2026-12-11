@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExplicaMe</title>
+<link rel="stylesheet" href="styles.css">
+<script src="/__deska/sdk.js"></script>
+</head><body>
+<div class="app">
+  <header><div class="logo">E</div><div><h1>ExplicaMe</h1><p id="sub">Problema → solución → vídeo</p></div><span id="chip" class="chip">sin trabajo</span></header>
+  <main>
+    <section id="v-problema" class="view on">
+      <h2>1 · Tu problema</h2>
+      <textarea id="ptxt" maxlength="2000" rows="6" placeholder="Pega aquí tu problema de proyectiles…"></textarea>
+      <div class="row"><button id="send" class="primary">Enviar problema</button><button id="demo" class="ghost">Cargar demo</button></div>
+      <p class="hint">El panel solo guarda y muestra datos. El cálculo y el vídeo los hace el motor local (fuera del panel).</p>
+    </section>
+    <section id="v-solucion" class="view"><h2>2 · Solución calculada</h2><div id="sol"></div></section>
+    <section id="v-guion" class="view"><h2>3 · Guion de voz</h2><div id="gui"></div></section>
+    <section id="v-video" class="view"><h2>4 · Vídeo</h2><div id="vid"></div></section>
+  </main>
+  <nav id="tabs">
+    <button data-v="problema" class="on"><i>①</i>Problema</button><button data-v="solucion"><i>②</i>Solución</button>
+    <button data-v="guion"><i>③</i>Guion</button><button data-v="video"><i>④</i>Vídeo</button>
+  </nav>
+</div>
+<script type="module" src="app.js"></script>
+</body></html>

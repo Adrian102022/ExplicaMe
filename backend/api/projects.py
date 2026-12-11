@@ -1,0 +1,115 @@
+import shutil
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
+from pydantic import ValidationError
+
+from backend.schemas.projects import GenerateRequest, Project, ProjectInput, ProjectStatus, ProjectSummary
+from backend.services.store import present
+from backend.services.uploads import save_attachments
+from backend.services.workflow import process
+
+router = APIRouter(prefix="/api/projects")
+
+
+def create(store, data, videos, materials):
+    project_id = str(uuid4())
+    folder = store.folder(project_id)
+    folder.mkdir()
+    try:
+        attachments = save_attachments(folder, videos, materials)
+        prompt = " ".join(data.prompt.split())
+        title = prompt[:72].rstrip() + ("…" if len(prompt) > 72 else "")
+        store.insert(project_id, title, data.prompt, data.model_dump(exclude={"prompt"}), attachments)
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return present(store.get(project_id))
+
+
+@router.post("", status_code=201, response_model=Project)
+async def create_project(request: Request):
+    store = request.app.state.store
+    try:
+        if request.headers.get("content-type", "").startswith("application/json"):
+            data = ProjectInput.model_validate_json(await request.body())
+            return await run_in_threadpool(create, store, data, [], [])
+        async with request.form(max_files=4, max_fields=5, max_part_size=32 * 1024) as form:
+            data = ProjectInput.model_validate(dict(form))
+            return await run_in_threadpool(
+                create, store, data, form.getlist("video"), form.getlist("materials"),
+            )
+    except ValidationError as exc:
+        field = exc.errors()[0].get("loc")
+        message = ("Escribe un tema de entre 10 y 4,000 caracteres." if field == ("prompt",)
+                   else "Revisa las opciones del proyecto e inténtalo de nuevo.")
+        raise HTTPException(422, message) from None
+
+
+@router.get("", response_model=list[ProjectSummary])
+def list_projects(request: Request):
+    return [present(row) for row in request.app.state.store.list()]
+
+
+def lookup(request, project_id):
+    store = request.app.state.store
+    row = store.get(str(project_id))
+    if row is None:
+        raise HTTPException(404, "No encontramos este proyecto.")
+    return store, row
+
+
+@router.get("/{project_id}", response_model=Project)
+def get_project(project_id: UUID, request: Request):
+    return present(lookup(request, project_id)[1])
+
+
+@router.get("/{project_id}/status", response_model=ProjectStatus)
+def get_status(project_id: UUID, request: Request):
+    return present(lookup(request, project_id)[1])
+
+
+@router.post("/{project_id}/generate", status_code=202, response_model=ProjectStatus)
+def generate(project_id: UUID, request: Request, tasks: BackgroundTasks, options: GenerateRequest = GenerateRequest()):
+    store, _ = lookup(request, project_id)
+    key = str(project_id)
+    if not store.claim(key, options.action):
+        raise HTTPException(409, "Esta etapa no está lista o ya se está procesando.")
+    state = present(store.get(key))
+    tasks.add_task(process, store, key, options.action)
+    return state
+
+
+def media(request, project_id, *, download=False, narration=False):
+    store, row = lookup(request, project_id)
+    folder = store.folder(str(project_id))
+    if narration and present(row)["narration_url"]:
+        target = folder / "engine" / "voz" / "voz.wav"
+    elif not narration and row["video_key"]:
+        target = folder / "videos" / f"{row['video_key']}.mp4"
+    else:
+        raise HTTPException(404, "El archivo todavía no está disponible.")
+    if not target.is_file() or not target.resolve().is_relative_to(folder.resolve()):
+        raise HTTPException(404, "No encontramos el archivo de este proyecto.")
+    return FileResponse(
+        target, media_type="audio/wav" if narration else "video/mp4",
+        filename=f"explicame-ensayo-{str(project_id)[:8]}.mp4" if download else None,
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.get("/{project_id}/video")
+def video(project_id: UUID, request: Request):
+    return media(request, project_id)
+
+
+@router.get("/{project_id}/download")
+def download(project_id: UUID, request: Request):
+    return media(request, project_id, download=True)
+
+
+@router.get("/{project_id}/narration")
+def narration(project_id: UUID, request: Request):
+    return media(request, project_id, narration=True)

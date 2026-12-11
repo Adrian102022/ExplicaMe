@@ -1,0 +1,16 @@
+{
+  "words": 105,
+  "est_seconds": 38.9,
+  "hook": "¿Hasta dónde llega un balón lanzado a veinte metros por segundo, con cuarenta grados?",
+  "anchors": [
+    "descompón",
+    "horizontal",
+    "vertical",
+    "gravedad",
+    "arriba",
+    "máxima",
+    "vuelo",
+    "alcance"
+  ],
+  "numbers_from": "solution.results (calculados, no escritos a mano)"
+}

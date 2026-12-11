@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "status": "ready_for_voice",
+  "engine_input_files": [
+    "escena.html",
+    "estilo.json",
+    "fuentes.md",
+    "job.json",
+    "plan-de-planos.md",
+    "problem.json",
+    "resultados",
+    "script.json",
+    "solution.json",
+    "voz",
+    "voz.txt"
+  ],
+  "anchors": [
+    "descompón",
+    "horizontal",
+    "vertical",
+    "gravedad",
+    "arriba",
+    "máxima",
+    "vuelo",
+    "alcance"
+  ],
+  "next": "voz (ElevenLabs o prueba) -> render.mjs comprobar -> hoja -> video"
+}
