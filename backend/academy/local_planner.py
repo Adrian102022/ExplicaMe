@@ -625,7 +625,55 @@ def _plan_stats_prob_geom(text: str, level: str) -> Plan | None:
 
 
 def _plan_physics_general(text: str, level: str) -> Plan | None:
-    # 1. Multi-step dynamics: Force + Mass + Time -> Acceleration -> Final Velocity -> Kinetic Energy
+    # 0. Force vector decomposition into horizontal & vertical components (F, theta -> Fx, Fy)
+    if (
+        re.search(r"\b(?:fuerza|tir[oó]n|tensi[oó]n|jala|empuja|arrastra)\b", text, re.I)
+        and re.search(r"\b(?:[áa]ngulo|cuerda|horizontal|vertical|componentes?|suelo|elevar)\b", text, re.I)
+        and not re.search(r"\bplano\s+inclinado\b", text, re.I)
+    ):
+        force = _first_meas(text, r"kN|mN|newtons?|N")
+        ang = _first_meas(text, r"°|º|grados?|rad")
+        if force and ang:
+            deg_val = ang[0] if ang[1].lower() in ("°", "º", "grado", "grados") else math.degrees(ang[2])
+            if 0 < deg_val <= 360:
+                wrt_vertical = bool(re.search(r"\bcon\s+la\s+vertical\b", text, re.I))
+                fx_expr = "F * sin(theta)" if wrt_vertical else "F * cos(theta)"
+                fy_expr = "F * cos(theta)" if wrt_vertical else "F * sin(theta)"
+                fx_form = "Fx = F · sin(θ)" if wrt_vertical else "Fx = F · cos(θ)"
+                fy_form = "Fy = F · cos(θ)" if wrt_vertical else "Fy = F · sin(θ)"
+                theta_datum = (
+                    _datum("Ángulo de la cuerda", ang[0], "°", ang[4])
+                    if ang[1].lower() in ("°", "º", "grado", "grados")
+                    else _datum("Ángulo de la cuerda", ang[2], "rad", ang[4])
+                )
+                ops = [
+                    OperationSpec(
+                        kind="evaluate_formula", id="Fx", title="Componente horizontal de la fuerza",
+                        formula=fx_form, expression=fx_expr, target_symbol="Fx", output_unit="N",
+                        explanation="Proyección horizontal de la fuerza aplicada que tiende a mover el objeto a lo largo del suelo.",
+                    ),
+                    OperationSpec(
+                        kind="evaluate_formula", id="Fy", title="Componente vertical de la fuerza",
+                        formula=fy_form, expression=fy_expr, target_symbol="Fy", output_unit="N",
+                        explanation="Proyección vertical de la fuerza aplicada que tiende a levantar el objeto del suelo.",
+                    ),
+                ]
+                comp = ComputationPlan(
+                    discipline="Mecánica vectorial",
+                    topic="Componentes rectangulares de una fuerza",
+                    method="Descomposición trigonométrica de un vector fuerza en sus componentes horizontal y vertical.",
+                    operations=ops, targets=["Fx", "Fy"],
+                    hook="¿Cómo se reparte esta fuerza inclinada entre mover y levantar?",
+                    principle="Una fuerza inclinada produce simultáneamente un empuje horizontal Fx que desliza y una fuerza vertical Fy que aligera el apoyo.",
+                    mistake="Usa el coseno para el eje adyacente al ángulo y el seno para el eje opuesto, conservando el ángulo en grados.",
+                    assumptions=[f"Ángulo medido respecto a {'la vertical' if wrt_vertical else 'el suelo horizontal'}."],
+                )
+                return _make_plan(subject="physics", level=level, comp=comp, inputs={
+                    "F": _datum("Fuerza aplicada", force[2], force[3], force[4]),
+                    "theta": theta_datum,
+                })
+
+    # 1. Multi-step dynamics: Force + Mass (+ optional Time) -> Acceleration -> Final Velocity -> Kinetic Energy
     if re.search(r"\bfuerza\b", text, re.I) and re.search(r"\b(?:aceleración|velocidad\s+final|energía\s+cinética)\b", text, re.I):
         mass = _first_meas(text, r"kg|kilogramos?|g|gramos?")
         force = _first_meas(text, r"kN|mN|newtons?|N")
@@ -670,6 +718,26 @@ def _plan_physics_general(text: str, level: str) -> Plan | None:
                 "v0": _datum("Velocidad inicial", v0_val, "m/s", v0_m[4]) if v0_m else Datum(label="Velocidad inicial", value=0.0, unit="m/s", source="supuesto"),
             }
             return _make_plan(subject="physics", level=level, comp=comp, inputs=inputs)
+        if mass and force and re.search(r"\bcalcul\w*\s+(?:la\s+)?aceleración\b|\baceleración\s+del\s+objeto\b", text, re.I):
+            comp = ComputationPlan(
+                discipline="Mecánica clásica (dinámica)",
+                topic="Segunda ley de Newton",
+                method="Despeje de la aceleración a = F / m a partir de la segunda ley de Newton.",
+                operations=[OperationSpec(
+                    kind="evaluate_formula", id="acceleration", title="Aceleración del objeto",
+                    formula="a = F / m", expression="F / m", target_symbol="a", output_unit="m/s²",
+                    explanation="Divide la fuerza neta entre la masa del objeto.",
+                )],
+                targets=["acceleration"],
+                hook="¿Qué aceleración produce esta fuerza sobre el objeto?",
+                principle="La segunda ley de Newton establece que la aceleración es proporcional a la fuerza neta e inversamente proporcional a la masa.",
+                mistake="Verifica que la fuerza esté en newtons y la masa en kilogramos.",
+                assumptions=["Movimiento rectilíneo sin fuerzas de fricción adicionales."],
+            )
+            return _make_plan(subject="physics", level=level, comp=comp, inputs={
+                "m": _datum("Masa", mass[2], mass[3], mass[4]),
+                "F": _datum("Fuerza neta", force[2], force[3], force[4]),
+            })
 
     # 2. MRU inverse: speed + distance -> time, OR distance + time -> speed
     if re.search(r"\b(?:velocidad\s+constante|rapidez\s+constante|mru|movimiento\s+rectilíneo\s+uniforme)\b", text, re.I):
@@ -766,7 +834,7 @@ def _plan_physics_general(text: str, level: str) -> Plan | None:
                 explanation="Proyecta el peso a lo largo del plano inclinado.",
             )]
             targets = ["acceleration"]
-            inputs = {"theta": _datum("Ángulo de inclinación", ang[2], "rad", ang[4])}
+            inputs = {"theta": _datum("Ángulo de inclinación", ang[0], "°", ang[4]) if ang[1].lower() in ("°", "º", "grado", "grados") else _datum("Ángulo de inclinación", ang[2], "rad", ang[4])}
             if mass:
                 ops.append(OperationSpec(
                     kind="evaluate_formula", id="normal_force", title="Fuerza normal",
@@ -786,6 +854,26 @@ def _plan_physics_general(text: str, level: str) -> Plan | None:
                 assumptions=["Sin fricción y gravedad constante de 9.8 m/s²."],
             )
             return _make_plan(subject="physics", level=level, comp=comp, inputs=inputs)
+        if mass and force and re.search(r"\bcalcul\w*\s+(?:la\s+)?aceleración\b|\baceleración\s+del\s+objeto\b", text, re.I):
+            comp = ComputationPlan(
+                discipline="Mecánica clásica (dinámica)",
+                topic="Segunda ley de Newton",
+                method="Despeje de la aceleración a = F / m a partir de la segunda ley de Newton.",
+                operations=[OperationSpec(
+                    kind="evaluate_formula", id="acceleration", title="Aceleración del objeto",
+                    formula="a = F / m", expression="F / m", target_symbol="a", output_unit="m/s²",
+                    explanation="Divide la fuerza neta entre la masa del objeto.",
+                )],
+                targets=["acceleration"],
+                hook="¿Qué aceleración produce esta fuerza sobre el objeto?",
+                principle="La segunda ley de Newton establece que la aceleración es proporcional a la fuerza neta e inversamente proporcional a la masa.",
+                mistake="Verifica que la fuerza esté en newtons y la masa en kilogramos.",
+                assumptions=["Movimiento rectilíneo sin fuerzas de fricción adicionales."],
+            )
+            return _make_plan(subject="physics", level=level, comp=comp, inputs={
+                "m": _datum("Masa", mass[2], mass[3], mass[4]),
+                "F": _datum("Fuerza neta", force[2], force[3], force[4]),
+            })
 
     # 5. Simple pendulum (with missing-data clarification support!)
     if re.search(r"\bpéndulo(?:\s+simple)?\b", text, re.I):
@@ -909,6 +997,42 @@ def _plan_physics_general(text: str, level: str) -> Plan | None:
             return _make_plan(subject="physics", level=level, comp=comp, inputs={
                 "f": _datum("Distancia focal", f_si, f_u, f_m.group(0)),
                 "d_o": _datum("Distancia del objeto", do_si, do_u, do_m.group(0)),
+            })
+
+    # 7b. Snell refraction optics: n1, n2, theta1 -> theta2
+    if re.search(r"\b(?:snell|refracci[oó]n|[íi]ndice\s+de\s+refracci[oó]n)\b|\bn_?1\b", text, re.I):
+        n1_m = re.search(rf"\bn_?1\s*=\s*({_NUM})", text, re.I)
+        n2_m = re.search(rf"\bn_?2\s*=\s*({_NUM})", text, re.I)
+        ang = _first_meas(text, r"°|º|grados?|rad")
+        if n1_m and n2_m and ang:
+            n1_v = parse_number_literal(n1_m.group(1))
+            n2_v = parse_number_literal(n2_m.group(1))
+            theta_datum = (
+                _datum("Ángulo de incidencia", ang[0], "°", ang[4])
+                if ang[1].lower() in ("°", "º", "grado", "grados")
+                else _datum("Ángulo de incidencia", ang[2], "rad", ang[4])
+            )
+            comp = ComputationPlan(
+                discipline="Óptica geométrica",
+                topic="Ley de refracción de Snell",
+                method="Despeje del ángulo refractado θ₂ = arcsin((n₁/n₂)·sin(θ₁)) en grados.",
+                operations=[OperationSpec(
+                    kind="evaluate_formula", id="theta2", title="Ángulo refractado",
+                    formula="θ₂ = arcsin((n₁ / n₂) · sin(θ₁))",
+                    expression="deg(asin((n1 / n2) * sin(theta1)))",
+                    target_symbol="theta2", output_unit="°",
+                    explanation="Aplica la ley de Snell y convierte el resultado a grados sexagesimales.",
+                )],
+                targets=["theta2"],
+                hook="¿Cómo cambia la dirección del rayo al cambiar de medio?",
+                principle="Al cruzar de un medio a otro, el producto n·sin(θ) se conserva en la interfaz.",
+                mistake="Verifica que (n₁/n₂)·sin(θ₁) sea menor o igual que 1 para que exista refracción.",
+                assumptions=["Medios homogéneos e isótropos en la interfaz."],
+            )
+            return _make_plan(subject="physics", level=level, comp=comp, inputs={
+                "n1": _datum("Índice n₁", n1_v, "", n1_m.group(0)),
+                "n2": _datum("Índice n₂", n2_v, "", n2_m.group(0)),
+                "theta1": theta_datum,
             })
 
     # 8. Waves & acoustics: v = lambda * f

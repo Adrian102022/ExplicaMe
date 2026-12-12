@@ -133,42 +133,78 @@ def lesson_script(spec, tool, solution, copy):
                 f"Compara las distancias. {end}")
         anchors = ["avance horizontal", "multiplica esa", "caída vertical", "gravedad cambia", "compara las"]
     else:
-        last = solution.final()[-1]
-        result = (f"{last.value:.6g} {last.unit}".strip() if isinstance(last.value,float) and abs(last.value)>0.001
-                  else last.display)
-        readout = spoken(result)
-        if len(readout.split()) > 17 or len(result) > 55:
-            readout = "la expresión exacta que ves en pantalla"
-        pieces = [copy["hook"], intro, "Observa los datos del problema.", tool.principle,
-                  "Sigue la operación que aparece en pantalla.",
-                  "Cada línea conserva los datos del paso anterior.",
-                  "Fíjate en este detalle.", tool.mistake,
-                  "Comprueba el cálculo.", solution.checks[-1] + ".",
-                  f"El resultado es {readout}.",
-                  "Intenta resolver un ejercicio parecido antes de mirar la respuesta."]
-        # Trim or pad safely so dynamic generalist topics always stay in the 90-120 word window
-        # while keeping every scene anchor intact.
-        if count_words(" ".join(pieces)) > 120:
-            pieces[5] = ""
-        if count_words(" ".join(pieces)) > 120:
-            pieces[11] = "Practica con un ejercicio parecido."
-        if count_words(" ".join(pieces)) > 120:
-            pieces[9] = "Python verifica cada resultado."
+        finals = solution.final()
+        # Speak all final answers concisely (especially crucial for 2+ targets like Fx and Fy!)
+        answer_phrases = []
+        for s in finals[:3]:
+            val_s = (
+                f"{s.value:.4g} {s.unit}".strip()
+                if isinstance(s.value, float) and abs(s.value) > 0.001
+                else s.display
+            )
+            spoken_v = spoken(val_s)
+            if len(spoken_v.split()) > 10 or len(val_s) > 40:
+                spoken_v = "la expresión exacta en pantalla"
+            short_name = s.id if len(s.id) <= 4 else s.title.split()[0].lower()
+            answer_phrases.append(f"{short_name} vale {spoken_v}" if len(finals) > 1 else spoken_v)
+        if len(finals) > 1:
+            readout = " y ".join(answer_phrases)
+        else:
+            readout = answer_phrases[0]
+
+        # Include concrete given measurements (preserving degrees, never raw radians!)
+        dato_bits = []
+        for k, d in list(spec.inputs.items())[:3]:
+            if k == "target":
+                continue
+            if isinstance(d.value, (int, float)):
+                u = "grados" if d.unit in ("°", "º", "deg", "grados", "grado") else spoken("0 " + d.unit).replace("0 ", "")
+                v_txt = f"{d.value:g}".replace(".", ",")
+                dato_bits.append(f"{d.label.lower()} de {v_txt} {u}".strip())
+        datos_phrase = ("Observa los datos: " + " y ".join(dato_bits) + ".") if dato_bits else "Observa los datos en la escena."
+
+        step_formula = solution.steps[0].formula if solution.steps else tool.principle
+        if len(step_formula) <= 42 and re.search(r"[cosintan√=/+\-]", step_formula, re.I):
+            formula_phrase = f"Sustituye los valores conocidos en la relación {step_formula}."
+        else:
+            formula_phrase = "Sustituye los valores conocidos en la fórmula del modelo."
+
+        pieces = [
+            copy["hook"],
+            intro,
+            datos_phrase,
+            tool.principle,
+            formula_phrase,
+            "Calcula cada operación intermedia siguiendo el orden paso a paso en pantalla.",
+            tool.mistake,
+            f"Comprueba el resultado: {solution.checks[0].rstrip('.')}.",
+            f"El resultado es {readout}.",
+            "Relaciona cada cifra con la escena y practica con un ejemplo nuevo.",
+        ]
+        # Safely trim or pad to remain strictly inside 90..120 words while keeping every anchor intact
         if count_words(" ".join(pieces)) > 120:
             pieces[3] = " ".join(tool.principle.split()[:14]).rstrip(",;:") + "."
         if count_words(" ".join(pieces)) > 120:
-            pieces[7] = " ".join(tool.mistake.split()[:12]).rstrip(",;:") + "."
+            pieces[6] = " ".join(tool.mistake.split()[:12]).rstrip(",;:") + "."
+        if count_words(" ".join(pieces)) > 120:
+            pieces[1] = "Identifica qué magnitud buscas antes de operar."
+        if count_words(" ".join(pieces)) > 120:
+            pieces[9] = "Practica con un ejercicio similar."
+        if count_words(" ".join(pieces)) > 120:
+            pieces[7] = "Comprueba cada paso en Python."
+        if count_words(" ".join(pieces)) > 120:
+            pieces[4] = "Sustituye los valores en la fórmula."
         pads = [
-            "Puedes pausar el video y resolver este paso en tu cuaderno.",
-            "Revisa cada unidad y cada signo mientras sigues el desarrollo paso a paso.",
-            "Compara tus pasos intermedios con los resultados verificados que aparecen en pantalla.",
+            "Puedes pausar el video para seguir la sustitución en tu cuaderno.",
+            "Observa cómo cada unidad se mantiene coherente antes de operar.",
+            "Compara tus operaciones intermedias con el desarrollo completo en pantalla.",
         ]
         for pad in pads:
             if count_words(" ".join(p for p in pieces if p)) >= 90:
                 break
             pieces.insert(5, pad)
         text = " ".join(p for p in pieces if p)
-        anchors = ["observa los", "sigue la operación", "fíjate en", "comprueba el", "el resultado es"]
+        anchors = ["observa", "sustituye", "calcula", "comprueba", "resultado"]
     return validated_script(text, anchors)
 
 

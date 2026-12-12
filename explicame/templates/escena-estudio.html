@@ -1,28 +1,47 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><title>ExplicaMe · Estudio</title>
+<html lang="es"><head><meta charset="utf-8"><title>ExplicaMe · Clase Visual</title>
 <link rel="stylesheet" href="motor/explica.css">
 <script src="voz/timeline.js"></script><script src="motor/explica.js"></script>
 <style>
-#lienzo{background:radial-gradient(ellipse at 30% 30%,#234439,#081a19 77%)}
-#title{top:138px;font-size:78px;line-height:1.02}
+#lienzo{background:radial-gradient(ellipse at 28% 24%,#23483c,#071918 78%)}
+#title{top:108px;font-size:66px;line-height:1.04;width:920px;left:80px}
+#legacy-hud,#dev-card{position:absolute;left:70px;width:940px}
 #step,#detail,#formula,#answer,#operation,#counter{position:absolute;left:85px;width:875px;text-align:center}
-#step,#counter{font:700 39px Mono;color:#b7e9cc;letter-spacing:2px;text-transform:uppercase}
+#step,#counter{font:700 37px Mono;color:#b7e9cc;letter-spacing:1.5px}
 #step{top:421px}#counter{top:1190px}
-#counter{text-transform:none}
-#formula,#operation,#answer{font:700 74px Bricolage;overflow-wrap:anywhere;line-height:1.08;transform:translateY(-50%)}
+#formula,#operation,#answer{font:700 68px Bricolage;overflow-wrap:anywhere;line-height:1.08;transform:translateY(-50%)}
 #formula{top:715px}#operation{top:900px;color:#afddca}#answer{top:1100px;color:var(--acento)}
-#detail{top:1255px;font:700 49px Figtree;color:#ffe2cb}
-#subs .subs{font-size:68px}
+#detail{top:1255px;font:700 44px Figtree;color:#ffe2cb}
+#dev-card{top:915px;height:495px;padding:24px 34px;box-sizing:border-box;border-radius:36px;background:linear-gradient(155deg,rgba(26,56,48,.94),rgba(11,30,27,.97));border:3px solid #4e7e68;box-shadow:0 24px 55px rgba(0,0,0,.42);display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center}
+#dev-head{display:flex;align-items:center;justify-content:space-between;width:100%}
+#dev-badge{font:700 24px Mono;letter-spacing:1.5px;text-transform:uppercase;color:#112e29;background:#a8e6c1;padding:7px 18px;border-radius:999px}
+#dev-dots{display:flex;gap:12px;align-items:center}
+.dot{width:14px;height:14px;border-radius:50%;background:#4a7664;transition:all .2s}
+.dot.on{width:22px;height:22px;background:#ff8a5b}
+#dev-title{font:700 34px Figtree;color:#e4f7ed;line-height:1.12}
+#dev-formula{font:700 48px Mono;color:#fff4dc;background:rgba(8,25,22,.62);padding:10px 22px;border-radius:18px;border:2px solid rgba(132,196,164,.35);max-width:100%;overflow-wrap:anywhere}
+#dev-sub{font:700 40px Figtree;color:#9ee3ff;max-width:100%;overflow-wrap:anywhere}
+#dev-mid{font:600 34px Mono;color:#c9ebd8;max-width:100%;overflow-wrap:anywhere}
+#dev-answer{font:700 50px Bricolage;color:#ff9e6d;max-width:100%;overflow-wrap:anywhere}
+#dev-note{font:600 28px Figtree;color:#ffe2cb;line-height:1.2;max-width:100%}
+#subs .subs{font-size:64px}
 </style></head>
 <body><div id="lienzo"><div class="rejilla"></div>
 <svg id="mundo-svg" viewBox="0 0 1080 1920">
 <defs>
  <linearGradient id="rock" x2=".9" y2="1"><stop stop-color="#c39570"/><stop offset="1" stop-color="#543a39"/></linearGradient>
+ <linearGradient id="wood" x2=".8" y2="1"><stop stop-color="#d79c63"/><stop offset="1" stop-color="#7c4b2c"/></linearGradient>
  <radialGradient id="ball" cx=".27" cy=".24" r=".8"><stop stop-color="#fff"/><stop offset=".62" stop-color="#fff2d6"/><stop offset="1" stop-color="#b3997c"/></radialGradient>
  <linearGradient id="plate" x2=".7" y2="1"><stop stop-color="#234a40"/><stop offset="1" stop-color="#112e29"/></linearGradient>
+ <marker id="arr-orange" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L11 6 1 11z" fill="#ff8a5b"/></marker>
+ <marker id="arr-cyan" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L11 6 1 11z" fill="#7fd7ff"/></marker>
+ <marker id="arr-green" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L11 6 1 11z" fill="#92eab8"/></marker>
+ <marker id="arr-gold" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L11 6 1 11z" fill="#ffd98e"/></marker>
 </defs>
 <g id="cam">
-<g id="motion">
+
+<!-- 1. Existing Horizontal Motion & Free Fall Scene -->
+<g id="motion" style="display:none">
  <path d="M0 995L206 800 338 905 602 711 845 882 1080 698V1170H0Z" fill="#41675a" opacity=".4"/>
  <path d="M0 1080L280 916 398 1002 624 873 832 973 1080 858V1170H0Z" fill="#345247"/>
  <path d="M0 585H180L210 614 186 755 154 767 163 932 143 1010 169 1170H0Z" fill="url(#rock)"/>
@@ -45,166 +64,454 @@
   <ellipse id="shadow" cx="302" cy="1136" rx="47" ry="7" fill="#081914"/>
   <g id="positions" fill="#ffd8ae" stroke="#ff935e" stroke-width="3"/>
   <g transform="translate(-18 0)">
-  <rect x="397" y="552" width="600" height="499" rx="38" fill="url(#plate)" stroke="#689a81" stroke-width="3"/>
-  <g font-family="Mono" text-anchor="middle">
-   <text id="fall-height" x="697" y="658" fill="#fff0d4" font-size="54"/>
-   <text id="fall-gravity" x="697" y="738" fill="#b7e9cc" font-size="44"/>
-   <path d="M464 792H930" stroke="#76a590" stroke-width="3"/>
-   <text id="fall-law" x="697" y="898" fill="#ffac7a" font-size="54"/>
-   <text id="fall-value" x="697" y="983" fill="#fff" font-size="40"/>
-  </g>
+   <rect x="397" y="552" width="600" height="499" rx="38" fill="url(#plate)" stroke="#689a81" stroke-width="3"/>
+   <g font-family="Mono" text-anchor="middle">
+    <text id="fall-height" x="697" y="658" fill="#fff0d4" font-size="54"/>
+    <text id="fall-gravity" x="697" y="738" fill="#b7e9cc" font-size="44"/>
+    <path d="M464 792H930" stroke="#76a590" stroke-width="3"/>
+    <text id="fall-law" x="697" y="898" fill="#ffac7a" font-size="54"/>
+    <text id="fall-value" x="697" y="983" fill="#fff" font-size="40"/>
+   </g>
   </g>
  </g>
  <g id="sphere">
-   <circle r="35" fill="url(#ball)" stroke="#fdf9e4" stroke-width="2"/>
-   <path d="M-23 -26Q2 0 -23 26M23 -26Q-2 0 23 26" stroke="#cb3838" stroke-width="5" stroke-dasharray="4 3" fill="none"/>
+  <circle r="35" fill="url(#ball)" stroke="#fdf9e4" stroke-width="2"/>
+  <path d="M-23 -26Q2 0 -23 26M23 -26Q-2 0 23 26" stroke="#cb3838" stroke-width="5" stroke-dasharray="4 3" fill="none"/>
  </g>
 </g>
-<g id="force-scene" style="display:none">
- <path d="M55 965H1025" stroke="#9cc7ae" stroke-width="6"/>
- <path d="M100 988H1010" stroke="#557d69" stroke-width="5" stroke-dasharray="20 22"/>
- <g id="crate">
-  <path d="M-44 755H-12L15 822L56 922H201" fill="none" stroke="#e0e3da" stroke-width="10" stroke-linecap="round"/>
-  <path d="M5 800H224L200 898H48Z" fill="url(#rock)" stroke="#efd7ac" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M30 832H210M44 868H202M80 803L99 895M144 803L150 895" stroke="#8e614c" stroke-width="5"/>
-  <circle cx="69" cy="945" r="19" fill="#263931" stroke="#e0e3da" stroke-width="6"/>
-  <circle cx="183" cy="945" r="19" fill="#263931" stroke="#e0e3da" stroke-width="6"/>
-  <text id="mass-label" x="118" y="861" text-anchor="middle" font-family="Mono" font-size="45" fill="#fff6d8" stroke="#5c3b30" stroke-width="6" paint-order="stroke"></text>
-  <path id="force-arrow" d="M234 862H400M376 839L400 862 376 885" fill="none" stroke="#ff8a5b" stroke-width="11" stroke-linejoin="round"/>
- </g>
+
+<!-- 2. Rich Dynamic Stage Container for General STEM Recreations (Top/Mid Area y=275..890) -->
+<g id="stage-frame" style="display:none">
+ <rect x="70" y="295" width="940" height="590" rx="38" fill="url(#plate)" stroke="#588a73" stroke-width="3"/>
+ <g id="scene-content"></g>
 </g>
-<g id="board">
- <rect x="47" y="577" width="963" height="626" rx="54" fill="url(#plate)" stroke="#537265" stroke-width="3"/>
- <path id="rule" d="M124 995H918" stroke="#92cbae" stroke-width="4"/>
- <g id="dots" fill="#70b699"></g>
-</g>
-<g id="circuit" style="display:none">
-  <path d="M260 680H468l16-30 27 60 27-60 27 60 27-60 17 30H820V1060H562m-44 0H260V680" stroke="#b4d8c9" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M518 1015v90m44-70v50" stroke="#ffab82" stroke-width="9"/>
-  <text x="542" y="612" fill="#fff3d5" text-anchor="middle" font-family="Mono" font-size="39">Resistencia</text>
-  <text x="545" y="1150" fill="#fff3d5" text-anchor="middle" font-family="Mono" font-size="38">Fuente</text>
-  <circle id="circuit-charge" r="12" fill="#ffad7c"/>
-</g>
+
 </g></svg>
+
 <div id="title" class="titular"></div>
-<div id="step"></div><div id="formula"></div><div id="operation"></div><div id="answer"></div>
-<div id="counter"></div><div id="detail"></div><div id="subs"></div><div id="bar" class="progreso"></div></div>
+
+<!-- Legacy HUD (used ONLY by fall and horizontal_motion) -->
+<div id="legacy-hud" style="display:none">
+ <div id="step"></div><div id="formula"></div><div id="operation"></div><div id="answer"></div>
+ <div id="counter"></div><div id="detail"></div>
+</div>
+
+<!-- Synchronized Mathematical Development Card (used by ALL general STEM classes) -->
+<div id="dev-card" style="display:none">
+ <div id="dev-head"><span id="dev-badge"></span><div id="dev-dots"></div></div>
+ <div id="dev-title"></div>
+ <div id="dev-formula"></div>
+ <div id="dev-sub"></div>
+ <div id="dev-mid"></div>
+ <div id="dev-answer"></div>
+ <div id="dev-note"></div>
+</div>
+
+<div id="subs"></div><div id="bar" class="progreso"></div></div>
 <script>
 /*__NUMS__*/
 X.listo(() => {
+  const NS = 'http://www.w3.org/2000/svg';
   const $ = id => document.getElementById(id);
-  const times = N.anchors.map(word => X.debe(X.en(word),word));
-  const subs = X.subtitulos($('subs'), {max: 2, y:1470, claves:['avance','gravedad','resultado','operación','comprueba','caída']});
-  const fmt = v => String(Number(v.toFixed(3))).replace('.',',');
-  const title = N.title.split(' ');
-  const accent = document.createElement('em');
-  accent.textContent = title.pop();
-  $('title').append(title.join(' ') + ' ',accent);
-  $('motion').style.display = N.motion || N.fall ? '' : 'none';
-  $('board').style.display = N.motion || N.fall || N.force || N.circuit ? 'none' : '';
-  const marks=[];
-  if(N.fall){
-    $('projectile-guide').style.display='none';
-    $('fall-guide').style.display='';
-    $('step').style.top='354px';
-    $('sphere').querySelector('path').style.display='none';
-    $('step').style.textTransform='none';
-    $('fall-height').textContent='h = '+fmt(N.inputs.height)+' m';
-    $('fall-gravity').textContent='g = '+fmt(N.inputs.gravity)+' m/s²';
-    for(let i=0;i<5;i++){
-      const mark=document.createElementNS('http://www.w3.org/2000/svg','circle');
-      mark.setAttribute('cx',302); mark.setAttribute('cy',540+560*(i/5)**2);
-      mark.setAttribute('r',10); $('positions').append(mark); marks.push(mark);
-    }
-  }
-  if (N.circuit) {
-    $('circuit').style.display = '';
-    $('step').style.textTransform = 'none';
-  }
-  if (N.force) {
-    $('force-scene').style.display = '';
-    $('mass-label').textContent = fmt(N.inputs.mass) + ' kg';
-    $('step').style.textTransform = 'none';
-  }
-  const stops = [0,...times];
-  stops.forEach((t,i)=>X.sonido(t,i%2?'pop':'whoosh',.55));
-  const cam = stops.map((t,i)=>({t,x:540,y:960,z:i%2?1.015:1}));
-  const dots = N.frames.map((_,i)=>{
-    const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
-    dot.setAttribute('cy','1260'); dot.setAttribute('cx',528+(i-(N.frames.length-1)/2)*Math.min(52,780/N.frames.length));
-    $('dots').append(dot);return dot;
+  const el = (tag, attrs = {}, text = '') => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text) node.textContent = text;
+    return node;
+  };
+  const fmt = v => String(Number(Number(v).toFixed(3))).replace('.', ',');
+  const times = N.anchors.map(word => X.debe(X.en(word), word));
+  const subs = X.subtitulos($('subs'), {
+    max: 2, y: 1475,
+    claves: ['observa', 'sustituye', 'calcula', 'comprueba', 'resultado', 'fuerza', 'grados', 'avance', 'gravedad', 'caída', 'coseno', 'seno']
   });
-  function fit(id,text){
-    const el=$(id);
-    if(el.textContent!==text){
-      el.textContent=text;
-      let px=76; el.style.fontSize=px+'px';
-      while(px>20 && (el.scrollHeight>160 || el.scrollWidth>878)){px-=3;el.style.fontSize=px+'px';}
+
+  // Render Title
+  const tWords = N.title.split(' ');
+  const accent = document.createElement('em');
+  accent.textContent = tWords.pop();
+  $('title').append(tWords.join(' ') + ' ', accent);
+
+  const stops = [0, ...times];
+  stops.forEach((t, i) => X.sonido(t, i % 2 ? 'pop' : 'whoosh', .55));
+  const cam = stops.map((t, i) => ({ t, x: 540, y: 960, z: i % 2 ? 1.014 : 1 }));
+
+  // Branch A: Legacy Horizontal Launch / Free Fall preserved
+  if (N.fall || N.motion) {
+    $('motion').style.display = '';
+    $('legacy-hud').style.display = '';
+    const marks = [];
+    if (N.fall) {
+      $('projectile-guide').style.display = 'none';
+      $('fall-guide').style.display = '';
+      $('step').style.top = '354px';
+      $('sphere').querySelector('path').style.display = 'none';
+      $('step').style.textTransform = 'none';
+      $('fall-height').textContent = 'h = ' + fmt(N.inputs.height) + ' m';
+      $('fall-gravity').textContent = 'g = ' + fmt(N.inputs.gravity) + ' m/s²';
+      for (let i = 0; i < 5; i++) {
+        const mark = el('circle', { cx: 302, cy: 540 + 560 * (i / 5) ** 2, r: 10 });
+        $('positions').append(mark); marks.push(mark);
+      }
     }
+    return t => {
+      $('bar').style.width = 100 * t / X.dur + '%';
+      $('title').style.transform = 'scale(' + (1 + .022 * Math.sin(t * .8) - .06 * Math.exp(-t * 5)) + ')';
+      X.camara($('cam'), t, cam);
+      if (N.fall) {
+        const u = Math.min(1, X.seg(t, times[0], times[4]));
+        const seconds = N.duration * u, y = 540 + 560 * u * u;
+        $('sphere').setAttribute('transform', 'translate(302 ' + y + ')');
+        $('trace').setAttribute('d', 'M302 540V' + y);
+        marks.forEach((m, i) => m.style.opacity = u > i / 5 ? 1 : 0);
+        $('shadow').style.opacity = .12 + .8 * u ** 6;
+        const timeProblem = N.frames.at(-1).formula.startsWith('t =');
+        $('step').textContent = t < times[0] ? 'Desde el reposo' : t < times[4] ? 'Cámara lenta' : 'Contacto con el suelo';
+        $('fall-law').textContent = t < times[1] ? 'v₀ = 0' : t < times[2] ? 'd = gt²/2' :
+          timeProblem && t < times[3] ? 't² = 2h/g' : N.frames.at(-1).formula;
+        $('fall-value').textContent = t < times[2] ? 'v = ' + fmt(N.inputs.gravity * seconds) + ' m/s' :
+          timeProblem && t < times[3] ? 't² ≈ ' + fmt(N.duration ** 2) + ' s²' :
+          timeProblem ? 't ≈ ' + N.duration.toFixed(2).replace('.', ',') + ' s' : N.answers[0];
+        $('travel').style.display = $('fall').style.display = 'none';
+        $('dx').textContent = ''; $('dy').textContent = '';
+        $('counter').textContent = 't ≈ ' + seconds.toFixed(2).replace('.', ',') + ' s';
+        $('detail').textContent = 'Descenso · ' + fmt(N.inputs.gravity * seconds ** 2 / 2) + ' m';
+      } else {
+        const u = t < times[0] ? .16 * X.seg(t, 0, times[0]) : .16 + .84 * X.seg(t, times[0], times[4]);
+        const x = 204 + 668 * u, y = 540 + 560 * u * u;
+        $('sphere').setAttribute('transform', 'translate(' + x + ' ' + y + ') rotate(' + 360 * u + ')');
+        $('trace').setAttribute('d', 'M204 540 Q' + (204 + 334 * u) + ' 540 ' + x + ' ' + y);
+        $('travel').setAttribute('d', t < times[0] ? '' : 'M204 540H' + x);
+        $('fall').setAttribute('d', t < times[2] ? '' : 'M' + x + ' 540V' + y);
+        const seconds = N.duration * u;
+        $('dx').textContent = fmt(N.inputs.speed * seconds) + ' m';
+        $('dy').textContent = fmt(N.inputs.gravity * seconds ** 2 / 2) + ' m';
+        $('counter').textContent = 't = ' + fmt(seconds) + ' s';
+        $('detail').textContent = t < times[2] ? 'x = vₓ · t' : t < times[4] ? 'd = g · t² / 2' :
+          N.inputs.time ? 'Avance y descenso' : 'Rapidez · ' + N.frames.at(-1).answer;
+      }
+      subs.dibuja(t);
+    };
   }
-  return t=>{
-    $('bar').style.width = 100*t/X.dur+'%';
-    $('title').style.transform='scale('+(1+.025*Math.sin(t*.8)-.07*Math.exp(-t*5))+')';
-    X.camara($('cam'),t,cam);
-    if(N.fall){
-      const u = Math.min(1, X.seg(t,times[0],times[4]));
-      const seconds = N.duration*u, y = 540+560*u*u;
-      $('sphere').setAttribute('transform','translate(302 '+y+')');
-      $('trace').setAttribute('d','M302 540V'+y);
-      marks.forEach((m,i)=>m.style.opacity=u>i/5?1:0);
-      $('shadow').style.opacity=.12+.8*u**6;
-      const timeProblem=N.frames.at(-1).formula.startsWith('t =');
-      $('step').textContent=t<times[0]?'Desde el reposo':t<times[4]?'Cámara lenta':'Contacto con el suelo';
-      $('fall-law').textContent=t<times[1]?'v₀ = 0':t<times[2]?'d = gt²/2':
-        timeProblem && t<times[3]?'t² = 2h/g':N.frames.at(-1).formula;
-      $('fall-value').textContent=t<times[2]?'v = '+fmt(N.inputs.gravity*seconds)+' m/s':
-        timeProblem && t<times[3]?'t² ≈ '+fmt(N.duration**2)+' s²':
-        timeProblem?'t ≈ '+N.duration.toFixed(2).replace('.',',')+' s':N.answers[0];
-      $('travel').style.display = $('fall').style.display = 'none';
-      $('dx').textContent = '';
-      $('dy').textContent = '';
-      $('counter').textContent = 't ≈ '+seconds.toFixed(2).replace('.',',')+' s';
-      $('detail').textContent = 'Descenso · '+fmt(N.inputs.gravity*seconds**2/2)+' m';
-    }else if(N.circuit){
-      const phase=((t*.57)%1)*4;
-      const edge=Math.floor(phase), u=phase-edge;
-      const coords=[[260+560*u,680],[820,680+380*u],[820-560*u,1060],[260,1060-380*u]];
-      $('circuit-charge').setAttribute('cx',coords[edge][0]);
-      $('circuit-charge').setAttribute('cy',coords[edge][1]);
-      $('step').textContent = N.circuit_formula;
-      $('detail').textContent = t < times[4] ? 'Relación eléctrica' : N.answers[0];
-    }else if(N.motion){
-      const u = t<times[0] ? .16*X.seg(t,0,times[0]) : .16+.84*X.seg(t,times[0],times[4]);
-      const x=204+668*u,y=540+560*u*u;
-      $('sphere').setAttribute('transform','translate('+x+' '+y+') rotate('+360*u+')');
-      $('trace').setAttribute('d','M204 540 Q'+(204+334*u)+' 540 '+x+' '+y);
-      $('travel').setAttribute('d',t<times[0]?'':'M204 540H'+x);
-      $('fall').setAttribute('d',t<times[2]?'':'M'+x+' 540V'+y);
-      const seconds=N.duration*u;
-      $('dx').textContent=fmt(N.inputs.speed*seconds)+' m';
-      $('dy').textContent=fmt(N.inputs.gravity*seconds**2/2)+' m';
-      $('counter').textContent='t = '+fmt(seconds)+' s';
-      $('detail').textContent=t<times[2]?'x = vₓ · t':t<times[4]?'d = g · t² / 2':
-        N.inputs.time?'Avance y descenso':'Rapidez · '+N.frames.at(-1).answer;
-    }else if(N.force){
-      const u=X.seg(t,times[1],times[4]);
-      $('crate').setAttribute('transform','translate('+(125+430*u*u)+' 0)');
-      $('force-arrow').style.opacity=.25+.75*X.seg(t,times[1],times[1]+.5);
-      $('step').textContent=t<times[1]?'Masa y aceleración':'F = m · a';
-      $('detail').textContent=t<times[4]?'a = '+fmt(N.inputs.acceleration)+' m/s²':N.answers[0];
-    }else{
-      const progress=X.seg(t,times[0],times[3]);
-      const i=N.concept ? Math.max(0,times.findLastIndex(s=>t>=s)) :
-        Math.min(N.frames.length-1,Math.floor(progress*N.frames.length)), f=N.frames[i];
-      $('step').textContent=f.title;
-      fit('formula',f.formula);fit('operation',f.operation);fit('answer',f.answer);
-      const enter= i===0 ? 0 : N.concept ? times[i] : times[0]+(times[3]-times[0])*i/N.frames.length;
-      $('answer').style.opacity=.4+.6*X.seg(t,enter,enter+.4);
-      $('operation').style.transform='translateY(-50%) scale('+(1+.018*Math.sin(t*2))+')';
-      X.traza($('rule'),t,enter,.65);
-      dots.forEach((dot,j)=>{dot.setAttribute('r',i===j?13:7);dot.setAttribute('fill',i===j?'#ff8a5b':'#70b699');});
-      $('counter').textContent='';
+
+  // Branch B: Generalist Visual Stage + Synchronized Animated Math Card
+  $('stage-frame').style.display = '';
+  $('dev-card').style.display = '';
+  const sc = N.scene || { kind: 'math_board' };
+  const svgRoot = $('scene-content');
+  const frames = N.frames || [];
+  const dotsWrap = $('dev-dots');
+  const dotEls = frames.map(() => {
+    const d = document.createElement('span'); d.className = 'dot'; dotsWrap.append(d); return d;
+  });
+
+  function updateMathCard(t) {
+    if (!frames.length) return;
+    const u = X.seg(t, 0, times[4] + 1.2);
+    const idx = N.concept
+      ? Math.max(0, times.findLastIndex(s => t >= s))
+      : Math.min(frames.length - 1, Math.floor(u * frames.length));
+    const f = frames[idx];
+    $('dev-badge').textContent = f.stage || (N.concept ? 'Idea clave' : 'Paso');
+    $('dev-title').textContent = f.title || '';
+    $('dev-formula').textContent = f.formula || '';
+    $('dev-sub').textContent = f.substitution || f.operation || '';
+    $('dev-mid').textContent = f.intermediate && f.intermediate !== f.substitution ? f.intermediate : '';
+    $('dev-answer').textContent = f.answer || '';
+    $('dev-note').textContent = f.note || '';
+    dotEls.forEach((d, j) => d.classList.toggle('on', j === idx));
+    const segStart = idx * (times[4] + 1.2) / frames.length;
+    const pop = X.seg(t, segStart, segStart + .35);
+    $('dev-answer').style.opacity = (.35 + .65 * pop).toFixed(2);
+    $('dev-sub').style.opacity = (.5 + .5 * X.seg(t, segStart, segStart + .22)).toFixed(2);
+  }
+
+  // Build Scene SVG elements according to N.scene.kind
+  let animateScene = () => {};
+
+  if (sc.kind === 'vector_pull') {
+    // Physical recreation: Floor, Sled/Crate, Child pulling inclined taut rope, Angle Arc 40°, F, Fx, Fy vectors
+    svgRoot.append(el('path', { d: 'M105 785H975', stroke: '#9fd4b6', 'stroke-width': 7, 'stroke-linecap': 'round' }));
+    svgRoot.append(el('path', { d: 'M115 808H965', stroke: '#4c7662', 'stroke-width': 4, 'stroke-dasharray': '16 18' }));
+    const group = el('g', { id: 'pull-assembly' });
+    svgRoot.append(group);
+
+    // Angle & Force geometry computed from actual eff_angle_deg (e.g. 40°)
+    const deg = sc.eff_angle_deg || sc.angle_deg || 40;
+    const rad = deg * Math.PI / 180;
+    const hx = 340, hy = 720; // rope hitch on sled/crate
+    const fLen = 305;
+    const fxX = hx + fLen * Math.cos(rad);
+    const fyY = hy - fLen * Math.sin(rad);
+
+    // Sled or crate body (anchored so hitch stays near hx, hy before sliding)
+    if (sc.object === 'sled') {
+      // Sled runners + curved front + wooden deck
+      group.append(el('path', { d: 'M155 765H350Q380 765 378 742', fill: 'none', stroke: '#e8eef2', 'stroke-width': 9, 'stroke-linecap': 'round' }));
+      group.append(el('path', { d: 'M185 738V765M315 738V765', stroke: '#b8c7c1', 'stroke-width': 8 }));
+      group.append(el('rect', { x: 158, y: 702, width: 192, height: 36, rx: 10, fill: 'url(#wood)', stroke: '#f0cfa0', 'stroke-width': 4 }));
+      group.append(el('circle', { cx: hx, cy: hy, r: 8, fill: '#ffd98e' }));
+    } else {
+      group.append(el('rect', { x: 170, y: 655, width: 175, height: 125, rx: 12, fill: 'url(#rock)', stroke: '#efd7ac', 'stroke-width': 5 }));
+      group.append(el('circle', { cx: hx, cy: hy, r: 8, fill: '#ffd98e' }));
     }
+
+    // Inclined taut rope from hitch to person's hand
+    const ropeEndX = hx + 275 * Math.cos(rad), ropeEndY = hy - 275 * Math.sin(rad);
+    const ropeLine = el('line', { x1: hx, y1: hy, x2: ropeEndX, y2: ropeEndY, stroke: '#f3d5a5', 'stroke-width': 6, 'stroke-linecap': 'round' });
+    group.append(ropeLine);
+
+    // Child / puller silhouette holding the rope handle cleanly at ropeEnd
+    const person = el('g', { id: 'actor-person' });
+    const px = ropeEndX + 28, groundY = 785;
+    person.append(el('circle', { cx: px + 8, cy: groundY - 195, r: 24, fill: '#ffe0c4', stroke: '#234439', 'stroke-width': 3 })); // head
+    person.append(el('path', { d: `M${px + 6} ${groundY - 170}L${px - 2} ${groundY - 82}`, stroke: '#7fd7ff', 'stroke-width': 18, 'stroke-linecap': 'round' })); // torso
+    person.append(el('path', { d: `M${px - 2} ${groundY - 82}L${px - 32} ${groundY - 6}M${px - 2} ${groundY - 82}L${px + 34} ${groundY - 6}`, stroke: '#2d5366', 'stroke-width': 15, 'stroke-linecap': 'round' })); // legs
+    person.append(el('path', { d: `M${px + 3} ${groundY - 152}L${ropeEndX} ${ropeEndY}`, stroke: '#ffe0c4', 'stroke-width': 12, 'stroke-linecap': 'round' })); // arm holding rope
+    group.append(person);
+
+    // Horizontal reference dashed line & Angle Arc (real 40°!)
+    const hRef = el('line', { x1: hx, y1: hy, x2: fxX + 35, y2: hy, stroke: '#cbe8d8', 'stroke-width': 3, 'stroke-dasharray': '9 9', opacity: '.75' });
+    const rArc = 86;
+    const arcX = hx + rArc * Math.cos(rad), arcY = hy - rArc * Math.sin(rad);
+    const angArc = el('path', { d: `M${hx + rArc} ${hy} A${rArc} ${rArc} 0 0 0 ${arcX.toFixed(1)} ${arcY.toFixed(1)}`, fill: 'none', stroke: '#ffd98e', 'stroke-width': 5 });
+    const angLbl = el('text', { x: hx + rArc + 24, y: hy - 22, fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 33, 'font-weight': 700 }, sc.angle_label);
+    group.append(hRef, angArc, angLbl);
+
+    // Vectors: Original F (orange), Projection drop dashed, Horizontal Fx (cyan), Vertical Fy (green)
+    const projV = el('line', { x1: fxX, y1: fyY, x2: fxX, y2: hy, stroke: '#9ee3ff', 'stroke-width': 3, 'stroke-dasharray': '7 8', opacity: '0' });
+    const projH = el('line', { x1: fxX, y1: fyY, x2: hx, y2: fyY, stroke: '#92eab8', 'stroke-width': 3, 'stroke-dasharray': '7 8', opacity: '0' });
+    const vecF = el('line', { x1: hx, y1: hy, x2: fxX, y2: fyY, stroke: '#ff8a5b', 'stroke-width': 10, 'marker-end': 'url(#arr-orange)' });
+    const vecFx = el('line', { x1: hx, y1: hy, x2: fxX, y2: hy, stroke: '#7fd7ff', 'stroke-width': 10, 'marker-end': 'url(#arr-cyan)' });
+    const vecFy = el('line', { x1: hx, y1: hy, x2: hx, y2: fyY, stroke: '#92eab8', 'stroke-width': 10, 'marker-end': 'url(#arr-green)' });
+    const lblF = el('text', { x: fxX - 18, y: fyY - 24, fill: '#ffad85', 'font-family': 'Mono', 'font-size': 34, 'font-weight': 700 }, sc.force_label);
+    const lblFx = el('text', { x: (hx + fxX) / 2, y: hy + 46, 'text-anchor': 'middle', fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 33, 'font-weight': 700 }, sc.fx_label);
+    const lblFy = el('text', { x: hx - 22, y: (hy + fyY) / 2, 'text-anchor': 'end', fill: '#92eab8', 'font-family': 'Mono', 'font-size': 33, 'font-weight': 700 }, sc.fy_label);
+    group.append(projV, projH, vecF, vecFx, vecFy, lblF, lblFx, lblFy);
+
+    // Physical meaning callout inside stage top
+    const meanTxt = el('text', { x: 540, y: 360, 'text-anchor': 'middle', fill: '#e6faf0', 'font-family': 'Figtree', 'font-size': 32, 'font-weight': 700 }, '');
+    svgRoot.append(meanTxt);
+
+    animateScene = t => {
+      const kF = X.traza(vecF, t, 0.1, 0.7);
+      lblF.style.opacity = kF;
+      const kFx = X.traza(vecFx, t, times[1], 0.75);
+      projV.style.opacity = (0.75 * kFx).toFixed(2);
+      lblFx.style.opacity = kFx;
+      const kFy = X.traza(vecFy, t, times[2], 0.75);
+      projH.style.opacity = (0.75 * kFy).toFixed(2);
+      lblFy.style.opacity = kFy;
+      const glide = 145 * X.seg(t, times[1], times[4]) ** 1.4;
+      group.setAttribute('transform', `translate(${glide.toFixed(1)} 0)`);
+      meanTxt.textContent = t < times[1]
+        ? `Fuerza de ${fmt(sc.force)} N aplicada a ${fmt(sc.angle_deg)}°`
+        : t < times[2]
+        ? `Fx = ${fmt(sc.fx)} N impulsa hacia adelante`
+        : t < times[3]
+        ? `Fy = ${fmt(sc.fy)} N tiende a elevar del suelo`
+        : `Comprobado: √(${fmt(sc.fx)}² + ${fmt(sc.fy)}²) = ${fmt(sc.force)} N`;
+    };
+  } else if (sc.kind === 'inclined_plane') {
+    const deg = Math.min(52, Math.max(12, sc.angle_deg || 25));
+    const rad = deg * Math.PI / 180;
+    const bx = 220, by = 780, run = 580, rise = run * Math.tan(rad);
+    const ty = by - rise;
+    svgRoot.append(el('path', { d: `M160 ${by}H920`, stroke: '#92cbae', 'stroke-width': 6 }));
+    svgRoot.append(el('polygon', { points: `${bx},${by} ${bx + run},${by} ${bx},${ty}`, fill: '#2c5346', stroke: '#9cd9b8', 'stroke-width': 5 }));
+    svgRoot.append(el('text', { x: bx + run - 115, y: by - 18, fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 34 }, `θ = ${fmt(deg)}°`));
+    const blockG = el('g');
+    blockG.append(el('rect', { x: -45, y: -70, width: 90, height: 65, rx: 10, fill: 'url(#wood)', stroke: '#f0cfa0', 'stroke-width': 4 }));
+    blockG.append(el('line', { x1: 45, y1: -36, x2: 155, y2: -36, stroke: '#ff8a5b', 'stroke-width': 8, 'marker-end': 'url(#arr-orange)' }));
+    blockG.append(el('text', { x: 105, y: -56, fill: '#ffad85', 'font-family': 'Mono', 'font-size': 30 }, `a=${fmt(sc.acceleration)} m/s²`));
+    svgRoot.append(blockG);
+    animateScene = t => {
+      const u = X.seg(t, times[1], times[4]) ** 1.7;
+      const sx = bx + 85 + (run - 190) * u;
+      const sy = ty + (sx - bx) * Math.tan(rad);
+      blockG.setAttribute('transform', `translate(${sx.toFixed(1)} ${sy.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+    };
+  } else if (sc.kind === 'pendulum') {
+    const px = 540, py = 365, len = 340;
+    svgRoot.append(el('line', { x1: 380, y1: py, x2: 700, y2: py, stroke: '#92cbae', 'stroke-width': 8 }));
+    const arm = el('g');
+    const rod = el('line', { x1: px, y1: py, x2: px, y2: py + len, stroke: '#e8eef2', 'stroke-width': 6 });
+    const bob = el('circle', { cx: px, cy: py + len, r: 34, fill: 'url(#ball)', stroke: '#ffd98e', 'stroke-width': 4 });
+    arm.append(rod, bob); svgRoot.append(arm);
+    svgRoot.append(el('text', { x: 540, y: 830, 'text-anchor': 'middle', fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 36 }, `L = ${fmt(sc.length)} m · T = ${fmt(sc.period)} s`));
+    animateScene = t => {
+      const ang = 22 * Math.sin(2 * Math.PI * t / Math.max(1.2, sc.period || 2));
+      arm.setAttribute('transform', `rotate(${ang.toFixed(2)} ${px} ${py})`);
+    };
+  } else if (sc.kind === 'spring') {
+    svgRoot.append(el('rect', { x: 140, y: 450, width: 28, height: 260, fill: '#6d9b85' }));
+    const coil = el('path', { fill: 'none', stroke: '#9ee3ff', 'stroke-width': 7, 'stroke-linejoin': 'round' });
+    const box = el('rect', { y: 520, width: 120, height: 120, rx: 14, fill: 'url(#wood)', stroke: '#ffd98e', 'stroke-width': 4 });
+    svgRoot.append(coil, box);
+    svgRoot.append(el('text', { x: 540, y: 780, 'text-anchor': 'middle', fill: '#ffad85', 'font-family': 'Mono', 'font-size': 36 }, `k = ${fmt(sc.k)} N/m · x = ${fmt(sc.x)} m`));
+    animateScene = t => {
+      const mx = 420 + 180 * Math.sin(t * 2.1) * Math.exp(-0.08 * t);
+      let d = `M168 580`;
+      const coils = 10, step = (mx - 168) / coils;
+      for (let i = 1; i <= coils; i++) d += ` L${(168 + i * step - step / 2).toFixed(1)} ${i % 2 ? 535 : 625}`;
+      d += ` L${mx.toFixed(1)} 580`;
+      coil.setAttribute('d', d); box.setAttribute('x', mx.toFixed(1));
+    };
+  } else if (sc.kind === 'linear_dynamics') {
+    svgRoot.append(el('path', { d: 'M110 740H970', stroke: '#9cc7ae', 'stroke-width': 6 }));
+    svgRoot.append(el('path', { d: 'M125 765H955', stroke: '#4d7763', 'stroke-width': 4, 'stroke-dasharray': '16 18' }));
+    const crate = el('g');
+    crate.append(el('rect', { x: 140, y: 575, width: 185, height: 125, rx: 14, fill: 'url(#wood)', stroke: '#f0cfa0', 'stroke-width': 4 }));
+    crate.append(el('circle', { cx: 180, cy: 720, r: 19, fill: '#263931', stroke: '#e0e3da', 'stroke-width': 5 }));
+    crate.append(el('circle', { cx: 285, cy: 720, r: 19, fill: '#263931', stroke: '#e0e3da', 'stroke-width': 5 }));
+    crate.append(el('text', { x: 232, y: 650, 'text-anchor': 'middle', fill: '#fff6d8', 'font-family': 'Mono', 'font-size': 36 }, `${fmt(sc.mass)} kg`));
+    const farr = el('line', { x1: 335, y1: 638, x2: 495, y2: 638, stroke: '#ff8a5b', 'stroke-width': 10, 'marker-end': 'url(#arr-orange)' });
+    crate.append(farr); svgRoot.append(crate);
+    svgRoot.append(el('text', { x: 540, y: 830, 'text-anchor': 'middle', fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 36 }, `a = ${fmt(sc.acceleration)} m/s²`));
+    animateScene = t => {
+      const u = X.seg(t, times[1], times[4]);
+      crate.setAttribute('transform', `translate(${(430 * u * u).toFixed(1)} 0)`);
+      farr.style.opacity = .3 + .7 * X.seg(t, times[1], times[1] + .5);
+    };
+  } else if (sc.kind === 'circuit') {
+    svgRoot.append(el('path', { d: 'M250 420H468l16-30 27 60 27-60 27 60 27-60 17 30H830V760H562m-44 0H250V420', stroke: '#b4d8c9', 'stroke-width': 11, fill: 'none', 'stroke-linejoin': 'round' }));
+    svgRoot.append(el('path', { d: 'M518 715v90m44-70v50', stroke: '#ffab82', 'stroke-width': 9 }));
+    svgRoot.append(el('text', { x: 540, y: 365, 'text-anchor': 'middle', fill: '#fff3d5', 'font-family': 'Mono', 'font-size': 36 }, sc.is_capacitor ? 'Capacitor' : 'Resistencia'));
+    svgRoot.append(el('text', { x: 540, y: 840, 'text-anchor': 'middle', fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 36 }, sc.formula || 'V = I · R'));
+    const q = el('circle', { r: 13, fill: '#ffad7c' }); svgRoot.append(q);
+    animateScene = t => {
+      const ph = ((t * .55) % 1) * 4, edge = Math.floor(ph), u = ph - edge;
+      const pts = [[250 + 580 * u, 420], [830, 420 + 340 * u], [830 - 580 * u, 760], [250, 760 - 340 * u]];
+      q.setAttribute('cx', pts[edge][0]); q.setAttribute('cy', pts[edge][1]);
+    };
+  } else if (sc.kind === 'electromagnetism') {
+    for (let x = 220; x <= 860; x += 160) for (let y = 390; y <= 760; y += 120) {
+      svgRoot.append(el('text', { x, y, 'text-anchor': 'middle', fill: '#6ca790', 'font-family': 'Mono', 'font-size': 40, opacity: '.55' }, '×'));
+    }
+    const path = el('path', { d: 'M180 680 Q500 680 760 400', fill: 'none', stroke: '#ff8a5b', 'stroke-width': 8, 'stroke-dasharray': '10 10' });
+    const particle = el('circle', { cx: 180, cy: 680, r: 24, fill: '#7fd7ff', stroke: '#fff', 'stroke-width': 4 });
+    const forceArr = el('line', { x1: 180, y1: 680, x2: 180, y2: 530, stroke: '#92eab8', 'stroke-width': 9, 'marker-end': 'url(#arr-green)' });
+    svgRoot.append(path, forceArr, particle);
+    svgRoot.append(el('text', { x: 540, y: 838, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 34 }, sc.result_display || 'Campo magnético B'));
+    animateScene = t => {
+      const u = X.seg(t, times[0], times[4]);
+      const px = (1 - u) ** 2 * 180 + 2 * (1 - u) * u * 500 + u ** 2 * 760;
+      const py = (1 - u) ** 2 * 680 + 2 * (1 - u) * u * 680 + u ** 2 * 400;
+      particle.setAttribute('cx', px.toFixed(1)); particle.setAttribute('cy', py.toFixed(1));
+      forceArr.setAttribute('x1', px.toFixed(1)); forceArr.setAttribute('y1', py.toFixed(1));
+      forceArr.setAttribute('x2', (px - 65).toFixed(1)); forceArr.setAttribute('y2', (py - 115).toFixed(1));
+    };
+  } else if (sc.kind === 'optics') {
+    const cx = 540, cy = 590;
+    svgRoot.append(el('rect', { x: 95, y: cy, width: 890, height: 260, rx: 12, fill: 'rgba(127,215,255,.16)' }));
+    svgRoot.append(el('line', { x1: 95, y1: cy, x2: 985, y2: cy, stroke: '#9ee3ff', 'stroke-width': 5 }));
+    svgRoot.append(el('line', { x1: cx, y1: 350, x2: cx, y2: 830, stroke: '#cbe8d8', 'stroke-width': 3, 'stroke-dasharray': '10 10' }));
+    const r1 = (sc.theta1_deg || 40) * Math.PI / 180, r2 = (sc.theta2_deg || 22) * Math.PI / 180;
+    const x1 = cx - 230 * Math.sin(r1), y1 = cy - 230 * Math.cos(r1);
+    const x2 = cx + 230 * Math.sin(r2), y2 = cy + 230 * Math.cos(r2);
+    const inc = el('line', { x1, y1, x2: cx, y2: cy, stroke: '#ffd98e', 'stroke-width': 8 });
+    const ref = el('line', { x1: cx, y1: cy, x2, y2, stroke: '#ff8a5b', 'stroke-width': 8, 'marker-end': 'url(#arr-orange)' });
+    svgRoot.append(inc, ref);
+    svgRoot.append(el('text', { x: 145, y: 375, fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 32 }, `n₁=${fmt(sc.n1)} · θ₁=${fmt(sc.theta1_deg)}°`));
+    svgRoot.append(el('text', { x: 145, y: 825, fill: '#ffad85', 'font-family': 'Mono', 'font-size': 32 }, `n₂=${fmt(sc.n2)} · θ₂=${fmt(sc.theta2_deg)}°`));
+    animateScene = t => { X.traza(inc, t, times[0], 0.7); X.traza(ref, t, times[2], 0.8); };
+  } else if (sc.kind === 'wave') {
+    svgRoot.append(el('line', { x1: 130, y1: 590, x2: 950, y2: 590, stroke: '#6ca790', 'stroke-width': 3, 'stroke-dasharray': '8 8' }));
+    const wavePath = el('path', { fill: 'none', stroke: '#7fd7ff', 'stroke-width': 8, 'stroke-linecap': 'round' });
+    svgRoot.append(wavePath);
+    svgRoot.append(el('text', { x: 540, y: 825, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 34 }, 'Propagación periódica v = λ · f'));
+    animateScene = t => {
+      let d = '';
+      for (let i = 0; i <= 60; i++) {
+        const px = 140 + i * 800 / 60;
+        const py = 590 - 115 * Math.sin(i * 0.28 - t * 4.2);
+        d += (i === 0 ? 'M' : ' L') + px.toFixed(1) + ' ' + py.toFixed(1);
+      }
+      wavePath.setAttribute('d', d);
+    };
+  } else if (sc.kind === 'thermo') {
+    svgRoot.append(el('rect', { x: 260, y: 380, width: 560, height: 420, rx: 18, fill: 'rgba(15,40,35,.8)', stroke: '#92cbae', 'stroke-width': 6 }));
+    const piston = el('rect', { x: 266, y: 420, width: 548, height: 28, fill: '#d79c63', stroke: '#fff3d5', 'stroke-width': 3 });
+    svgRoot.append(piston);
+    const parts = Array.from({ length: 12 }, (_, i) => {
+      const c = el('circle', { r: 11, fill: i % 2 ? '#ff8a5b' : '#7fd7ff' });
+      svgRoot.append(c); return { c, vx: (i % 3 + 1) * 1.4, vy: ((i + 1) % 3 + 1) * 1.2, px: i * 47, py: i * 31 };
+    });
+    svgRoot.append(el('text', { x: 540, y: 845, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 33 }, `T = ${fmt(sc.temperature)} K · P = ${fmt(sc.pressure)} Pa`));
+    animateScene = t => {
+      const py = 415 + 24 * Math.sin(t * 1.4); piston.setAttribute('y', py.toFixed(1));
+      parts.forEach(p => {
+        const cx = 290 + Math.abs(((p.px + t * p.vx * 85) % 980) - 490);
+        const cy = py + 45 + Math.abs(((p.py + t * p.vy * 85) % 580) - 290) * (775 - py - 55) / 290;
+        p.c.setAttribute('cx', cx.toFixed(1)); p.c.setAttribute('cy', cy.toFixed(1));
+      });
+    };
+  } else if (sc.kind === 'probability' && (sc.bars || []).length) {
+    const bars = sc.bars;
+    const maxV = Math.max(...bars.map(b => b.value), 0.01);
+    const w = Math.min(95, 720 / bars.length - 16), gap = 16;
+    const startX = 540 - (bars.length * (w + gap) - gap) / 2;
+    const rects = bars.map((b, i) => {
+      const x = startX + i * (w + gap), h = 340 * (b.value / maxV);
+      const r = el('rect', { x, y: 760, width: w, height: 0, rx: 10, fill: b.highlight ? '#ff8a5b' : '#7fd7ff', opacity: b.highlight ? 1 : .65 });
+      svgRoot.append(r);
+      svgRoot.append(el('text', { x: x + w / 2, y: 805, 'text-anchor': 'middle', fill: '#e8faf3', 'font-family': 'Mono', 'font-size': 26 }, b.label));
+      return { r, targetH: h };
+    });
+    animateScene = t => {
+      const u = X.C.out(X.seg(t, times[0], times[2]));
+      rects.forEach(({ r, targetH }) => {
+        const ch = targetH * u; r.setAttribute('y', (760 - ch).toFixed(1)); r.setAttribute('height', ch.toFixed(1));
+      });
+    };
+  } else if (sc.kind === 'math_graph' && (sc.points || []).length) {
+    // Cartesian plot computed deterministically in Python via SymPy!
+    const pts = sc.points;
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys, 0), maxY = Math.max(...ys, 0);
+    const padX = Math.max(1e-3, maxX - minX), padY = Math.max(1e-3, maxY - minY);
+    const mapX = x => 160 + (x - minX) / padX * 760;
+    const mapY = y => 795 - (y - minY) / padY * 410;
+    // Axes
+    const axY = Math.min(805, Math.max(380, mapY(0))), axX = Math.min(920, Math.max(160, mapX(0)));
+    svgRoot.append(el('line', { x1: 145, y1: axY, x2: 935, y2: axY, stroke: '#7fb59c', 'stroke-width': 3 }));
+    svgRoot.append(el('line', { x1: axX, y1: 355, x2: axX, y2: 825, stroke: '#7fb59c', 'stroke-width': 3 }));
+    if (sc.shade_bounds) {
+      const [b0, b1] = sc.shade_bounds;
+      const inside = pts.filter(p => p[0] >= b0 - 1e-3 && p[0] <= b1 + 1e-3);
+      if (inside.length >= 2) {
+        const polyPts = [`${mapX(inside[0][0]).toFixed(1)},${axY.toFixed(1)}`, ...inside.map(p => `${mapX(p[0]).toFixed(1)},${mapY(p[1]).toFixed(1)}`), `${mapX(inside.at(-1)[0]).toFixed(1)},${axY.toFixed(1)}`].join(' ');
+        const shade = el('polygon', { points: polyPts, fill: 'rgba(127,215,255,.28)', stroke: '#7fd7ff', 'stroke-width': 2 });
+        svgRoot.append(shade);
+      }
+    }
+    const dStr = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${mapX(p[0]).toFixed(1)} ${mapY(p[1]).toFixed(1)}`).join(' ');
+    const curve = el('path', { d: dStr, fill: 'none', stroke: '#ff8a5b', 'stroke-width': 8, 'stroke-linecap': 'round' });
+    const tracer = el('circle', { r: 12, fill: '#ffd98e', stroke: '#fff', 'stroke-width': 3 });
+    svgRoot.append(curve, tracer);
+    svgRoot.append(el('text', { x: 540, y: 345, 'text-anchor': 'middle', fill: '#e8faf3', 'font-family': 'Mono', 'font-size': 31 }, `f(x) = ${sc.expression}`));
+    animateScene = t => {
+      X.traza(curve, t, 0.1, times[2] + 0.5);
+      const idx = Math.min(pts.length - 1, Math.floor(X.seg(t, times[0], times[4]) * pts.length));
+      tracer.setAttribute('cx', mapX(pts[idx][0]).toFixed(1));
+      tracer.setAttribute('cy', mapY(pts[idx][1]).toFixed(1));
+    };
+  } else {
+    // Geometry / Universal Conceptual Diagram
+    svgRoot.append(el('circle', { cx: 540, cy: 590, r: 165, fill: 'none', stroke: '#7fd7ff', 'stroke-width': 6, 'stroke-dasharray': '12 10', opacity: '.45' }));
+    const tri = el('polygon', { points: '340,730 760,730 760,445', fill: 'rgba(255,138,91,.16)', stroke: '#ff8a5b', 'stroke-width': 7 });
+    svgRoot.append(tri);
+    svgRoot.append(el('text', { x: 540, y: 830, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 34 }, N.title));
+    animateScene = t => { X.traza(tri, t, times[0], 0.9); };
+  }
+
+  return t => {
+    $('bar').style.width = 100 * t / X.dur + '%';
+    $('title').style.transform = 'scale(' + (1 + .02 * Math.sin(t * .8) - .06 * Math.exp(-t * 5)) + ')';
+    X.camara($('cam'), t, cam);
+    animateScene(t);
+    updateMathCard(t);
     subs.dibuja(t);
   };
 });

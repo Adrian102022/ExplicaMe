@@ -52,6 +52,23 @@ def ocr(blob):
             return ""
 
 
+def _clean_ocr_angles(text: str) -> str:
+    """Fix common Windows OCR glyph confusion where trailing '°' is read as '0' (> 360°)."""
+    def _fix_match(m: re.Match[str]) -> str:
+        prefix, num_str = m.group(1), m.group(2)
+        if num_str.endswith("0") and len(num_str) >= 3 and int(num_str) > 360:
+            candidate = int(num_str[:-1])
+            if 1 <= candidate <= 180:
+                return f"{prefix}{candidate}°"
+        return m.group(0)
+
+    pattern = re.compile(
+        r"(\b(?:[áa]ngulo(?:\s+\w+){0,3}\s+(?:de\s+)?|(?:con|respecto\s+a)\s+(?:el\s+suelo|la\s+horizontal|la\s+vertical)\s*(?:de\s+)?|(?:cos|sen|sin|tan|tg)\s*\(?\s*))(\d{3,4})\b",
+        re.I,
+    )
+    return pattern.sub(_fix_match, text)
+
+
 OPTICS_IMAGE_CONTEXT = re.compile(
     r"\b(?:lente|espejo|distancia\s+focal|óptic[ao]|aumento|refracción|imagen\s+(?:real|virtual)|distancia\s+de\s+la\s+imagen)\b",
     re.I,
@@ -83,7 +100,7 @@ def problem_input(prompt, attachments, folder, *, allow_vision=False):
                 kind="pdf_text"
             elif extension in IMAGES:
                 blob=normalized_jpeg(file)
-                content=ocr(blob)
+                content=_clean_ocr_angles(ocr(blob))
                 kind="windows_ocr"
                 if allow_vision and not images and len(blob)<=700_000:
                     images.append("data:image/jpeg;base64,"+base64.b64encode(blob).decode("ascii"))

@@ -340,6 +340,7 @@ def _env_substitutions(env: dict[str, sp.Expr]) -> dict[sp.Symbol, sp.Expr]:
 
 def _build_env(inputs: dict[str, Datum], plan: ComputationPlan) -> dict[str, sp.Expr]:
     env: dict[str, sp.Expr] = {}
+    deg_vars: dict[str, float] = {}
     for name in plan.constants:
         if name not in CONSTANTS:
             raise InterpretationError(f"Constante física desconocida: '{name}'.")
@@ -348,13 +349,17 @@ def _build_env(inputs: dict[str, Datum], plan: ComputationPlan) -> dict[str, sp.
         if key == "target":
             continue
         if isinstance(datum.value, (int, float)):
-            env[key] = sp.Float(datum.value, 16)
+            if datum.unit.strip().lower() in {"°", "º", "deg", "degree", "degrees", "grado", "grados"}:
+                deg_vars[key] = float(datum.value)
+                env[key] = sp.Float(math.radians(float(datum.value)), 16)
+            else:
+                env[key] = sp.Float(datum.value, 16)
         elif isinstance(datum.value, str):
             try:
                 env[key] = safe_parse(datum.value)
             except InterpretationError:
                 pass
-    return env
+    return env, deg_vars
 
 
 def _verify_derivative_numerically(expr: sp.Expr, deriv: sp.Expr, sym: sp.Symbol, order: int) -> None:
@@ -389,7 +394,12 @@ def _verify_derivative_numerically(expr: sp.Expr, deriv: sp.Expr, sym: sp.Symbol
     check(checked_pts >= 1)
 
 
-def _execute_operation(op: OperationSpec, env: dict[str, sp.Expr], checks: list[str]) -> tuple[list[Any], bool]:
+def _execute_operation(
+    op: OperationSpec,
+    env: dict[str, sp.Expr],
+    checks: list[str],
+    deg_vars: dict[str, float] | None = None,
+) -> tuple[list[Any], bool]:
     """Execute one typed scientific operation and append independent verification checks.
 
     Returns (steps_produced, is_exact).
@@ -429,7 +439,11 @@ def _execute_operation(op: OperationSpec, env: dict[str, sp.Expr], checks: list[
         val_flt = float(f_eval(*[float(env[s.name].evalf()) for s in free_ordered]))
         check(math.isfinite(val_flt) and math.isclose(val_sym, val_flt, rel_tol=1e-8, abs_tol=1e-11))
         env[out_sym] = sp.Float(val_sym, 16)
-        sub_display = ", ".join(f"{s.name}={float(env[s.name].evalf()):.6g}" for s in free_ordered) or op.expression
+        deg_map = deg_vars or {}
+        sub_display = ", ".join(
+            f"{s.name}={deg_map[s.name]:g}°" if s.name in deg_map else f"{s.name}={float(env[s.name].evalf()):.6g}"
+            for s in free_ordered
+        ) or op.expression
         checks.append(f"Evaluación doble (SymPy alta precisión y punto flotante) de {op.title}")
         return [step(op.id, op.title, op.formula, sub_display, note, val_sym, op.output_unit)], False
 
@@ -989,13 +1003,13 @@ def _execute_operation(op: OperationSpec, env: dict[str, sp.Expr], checks: list[
 
 def execute_plan(plan: ComputationPlan, inputs: dict[str, Datum]) -> Solution:
     """Execute a validated ComputationPlan deterministically and return a verified Solution."""
-    env = _build_env(inputs, plan)
+    env, deg_vars = _build_env(inputs, plan)
     steps_all = []
     checks: list[str] = []
     all_exact = True
 
     for op in plan.operations:
-        op_steps, op_exact = _execute_operation(op, env, checks)
+        op_steps, op_exact = _execute_operation(op, env, checks, deg_vars=deg_vars)
         steps_all.extend(op_steps)
         all_exact = all_exact and op_exact
 

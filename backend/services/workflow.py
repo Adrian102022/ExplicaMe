@@ -14,13 +14,14 @@ from explicame.config import ENGINE_DIR, ROOT, TEMPLATE
 from explicame.verification import VerificationError
 from explicame.video_input import build_job, scene_plan
 
-from backend.academy import coordinator, scientific
+from backend.academy import coordinator, development, scenes, scientific
 from backend.academy.concepts import build_concept
 from backend.academy.contracts import Plan
 from backend.academy.lessons import build_study
 from backend.academy.studio import studio_report
 from backend.schemas.projects import Action
 from backend.services.education import build_package
+from backend.services.narration_optimizer import optimize_narration
 from backend.services.openrouter import InterpretationError, media_environment
 from backend.services import voice
 from backend.services.intake import problem_input
@@ -116,13 +117,17 @@ def prepare(store, project_id, row, job):
             tool = scientific.tool_for_plan(spec) if spec.tool == coordinator.GENERAL else coordinator.REGISTRY[spec.tool]
             package, script = build_study(spec, tool, solution, prompt, recovery_dir=job)
             topic = spec.topic or tool.title
-            launch = (" · ".join(str(item.value) + (" " + item.unit if item.unit else "")
-                                 for item in spec.inputs.values() if item.source != "supuesto")[:90]
-                      or topic[:90])
+            launch = (" · ".join(
+                f"{item.value:g}°" if isinstance(item.value, (int, float)) and item.unit in ("°", "º", "deg", "grados", "grado")
+                else str(item.value) + (" " + item.unit if item.unit else "")
+                for item in spec.inputs.values() if item.source != "supuesto"
+            )[:90] or topic[:90])
             results = solution.answers
-            visual, shots = study_visual(spec, solution, script)
+            dev = development.build_math_development(spec, solution, prompt)
+            visual, shots = study_visual(spec, solution, script, prompt=prompt, dev=dev)
             solution = {"inputs": visual["inputs"], "results": results,
-                        "steps": [s.model_dump() for s in solution.steps]}
+                        "steps": [s.model_dump() for s in solution.steps],
+                        "development": dev}
             template = TEMPLATE.with_name("escena-estudio.html")
             audience = coordinator.LEVELS[spec.level]
         else:
@@ -161,36 +166,18 @@ def prepare(store, project_id, row, job):
             "launch": launch,
             "script": script["text"],
             "results": results,
-            "calculation": {"results": solution["results"], "steps": solution["steps"]},
+            "calculation": {
+                "results": solution["results"],
+                "steps": solution["steps"],
+                **({"development": solution["development"]} if "development" in solution else {}),
+            },
             "scenes": [shot["description"] for shot in shots],
         }, package)
 
 
-def study_visual(spec, solution, script):
-    inputs = {k: d.value for k, d in spec.inputs.items() if k != "target"}
-    frames = [{"title": s.title, "formula": s.formula, "operation": s.substitution, "answer": s.display}
-              for s in solution.steps]
-    motion = spec.tool.startswith("horizontal")
-    visual = {"title": spec.topic, "motion": motion, "inputs": inputs, "frames": frames,
-              "anchors": script["anchors"], "answers": [s.display for s in solution.final()]}
-    if spec.tool == "force":
-        visual["force"] = solution.answers["force"]
-    if spec.tool == "fall":
-        visual["fall"] = True
-        visual["title"] = "Caída libre"
-        visual["duration"] = math.sqrt(2 * inputs["height"] / inputs["gravity"])
-    if spec.tool in ("ohm_relation", "ohm"):
-        visual["circuit"] = True
-        visual["circuit_formula"] = solution.final()[0].formula
-    if motion:
-        visual["duration"] = inputs.get("time") or solution.answers["flight"]
-    labels = (["Avance horizontal", "Distancia recorrida", "Caída vertical", "Efecto de la gravedad", "Desplazamientos"]
-              if motion else ["Datos iniciales", "Operaciones paso a paso", "Detalle de la fórmula", "Comprobación", "Resultado"])
-    if spec.tool == "fall" and spec.inputs["target"].value == "impact_time":
-        labels = ["Altura de partida", "Descenso acelerado", "Tiempo al cuadrado", "Raíz positiva", "Llegada al suelo"]
-    shots = [{"anchor": anchor, "description": label, "variables": inputs if i == 0 else solution.answers}
-             for i, (anchor, label) in enumerate(zip(script["anchors"], labels, strict=True))]
-    return visual, shots
+def study_visual(spec, solution, script, *, prompt="", dev=None):
+    dev_payload = dev if dev is not None else development.build_math_development(spec, solution, prompt)
+    return scenes.plan_visual_scene(spec, solution, script, prompt, dev_payload)
 
 
 def checked(command, log, *, env=None, timeout=60):
@@ -243,6 +230,32 @@ def _run_sapi_voice(job, log, *, fallback_from=None, fallback_reason=None):
     return info
 
 
+def _prepare_narration_versions(job):
+    original = (job / "voz.txt").read_text("utf8").strip()
+    anchors = []
+    topic = ""
+    results = {}
+    if (job / "script.json").is_file():
+        try:
+            anchors = json.loads((job / "script.json").read_text("utf8")).get("anchors") or []
+        except (OSError, ValueError):
+            pass
+    if (job / "intelligence.json").is_file():
+        try:
+            topic = json.loads((job / "intelligence.json").read_text("utf8")).get("topic") or ""
+        except (OSError, ValueError):
+            pass
+    if (job / "solution.json").is_file():
+        try:
+            results = json.loads((job / "solution.json").read_text("utf8")).get("results") or {}
+        except (OSError, ValueError):
+            pass
+    opt = optimize_narration(original, anchors, topic=topic, verified_results=results)
+    (job / "voz-original.txt").write_text(opt["original_script"], "utf8")
+    (job / "voz-narracion.txt").write_text(opt["optimized_script"], "utf8")
+    return opt
+
+
 def prepare_voice(job, log):
     try:
         active = voice.provider()
@@ -250,16 +263,25 @@ def prepare_voice(job, log):
     except voice.VoiceError as error:
         raise WorkflowError(str(error)) from None
 
+    opt = _prepare_narration_versions(job)
+    narration_meta = {
+        "optimizer": opt["optimizer"],
+        "optimizer_model": opt.get("optimizer_model"),
+        "original_script": opt["original_script"],
+        "optimized_script": opt["optimized_script"],
+    }
+
     if active == "elevenlabs":
         try:
-            return voice.synthesize(job, log)
+            details = voice.synthesize(job, log, script_override=opt["optimized_script"])
+            return details | narration_meta
         except voice.VoiceError as error:
             if fallback == "sapi":
                 logger.warning("ElevenLabs falló (%s); usando respaldo Windows SAPI.", error)
-                return _run_sapi_voice(job, log, fallback_from="elevenlabs", fallback_reason=str(error))
+                return _run_sapi_voice(job, log, fallback_from="elevenlabs", fallback_reason=str(error)) | narration_meta
             raise WorkflowError(str(error)) from None
 
-    return _run_sapi_voice(job, log)
+    return _run_sapi_voice(job, log) | narration_meta
 
 
 def produce_video(job, folder, settings, log):
@@ -271,6 +293,7 @@ def produce_video(job, folder, settings, log):
     env = media_environment()
     env["NODE_PATH"] = os.pathsep.join(filter(None, [str(ROOT / "jobs" / "node_modules"), env.get("NODE_PATH")]))
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    env["PYTHON_BIN"] = sys.executable
     preload = ROOT / "backend" / "services" / "local-render.cjs"
 
     def run_renderer(*args, timeout):

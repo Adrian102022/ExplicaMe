@@ -539,6 +539,7 @@ export function createWorkflow({ root, panel, node, icon, link, animate, reduceM
         const inputs = [['Guion', e ? e.script.split(/\s+/).length + ' palabras' : '—']];
         if (vInfo.voice_id) inputs.push(['Voz', vInfo.voice_id]);
         else if (!isEleven && vInfo.model) inputs.push(['Voz', vInfo.model]);
+        if (vInfo.optimizer) inputs.push(['Optimizador', vInfo.optimizer === 'openrouter' ? `IA (${vInfo.optimizer_model || 'Qwen4'})` : 'Normalización hablada']);
         d.inputs = inputs;
         if (project.narration_url || vInfo.duration) {
           const syncLabel = isEleven

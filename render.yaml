@@ -1,0 +1,51 @@
+# Blueprint de Render para ExplicaMe (https://github.com/Adrian102022/ExplicaMe)
+services:
+  - type: web
+    name: explicame
+    runtime: docker
+    branch: main
+    plan: free
+    healthCheckPath: /api/health
+    # NOTA DE ALMACENAMIENTO:
+    # El plan Free de Render usa disco efímero (/app/.data), que se reinicia en cada deploy/suspensión.
+    # Si actualizas a un plan Starter o superior, descomenta `disk:` para persistencia real de SQLite y videos:
+    # disk:
+    #   name: explicame-data
+    #   mountPath: /var/data
+    #   sizeGB: 5
+    envVars:
+      - key: RENDER
+        value: "true"
+      - key: EXPLICAME_ENGINE
+        value: /app/engine
+      - key: EXPLICAME_DATA
+        value: /app/.data
+      - key: EXPLICAME_PLANNER
+        value: general
+      - key: EXPLICAME_INTERPRETER
+        value: openrouter
+      - key: EXPLICAME_EDUCATOR
+        value: openrouter
+      - key: OPENROUTER_MODEL
+        value: qwen/qwen4-35b-a3b
+      - key: OPENROUTER_FALLBACK_MODEL
+        value: openai/gpt-4.1-mini
+      - key: OPENROUTER_REASONING
+        value: low
+      - key: OPENROUTER_RETRY
+        value: "1"
+      - key: EXPLICAME_VOICE_PROVIDER
+        value: elevenlabs
+      - key: EXPLICAME_VOICE_FALLBACK
+        value: none
+      - key: ELEVENLABS_MODEL_ID
+        value: eleven_multilingual_v2
+      - key: EXPLICAME_NARRATION_OPTIMIZER
+        value: auto
+      # Configurar de forma privada en el panel de Render (nunca en GitHub):
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false

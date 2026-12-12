@@ -90,7 +90,7 @@ def timestamps(payload, script):
     raise VoiceError("ElevenLabs no devolvió la alineación del guion.")
 
 
-def synthesize(job, log):
+def synthesize(job, log, *, script_override=None):
     voice = os.getenv("ELEVENLABS_VOICE_ID", "").strip()
     key = os.getenv("ELEVENLABS_API_KEY", "").strip()
     model = model_id()
@@ -104,7 +104,12 @@ def synthesize(job, log):
     renderer = ENGINE_DIR / "scripts" / "voz.py"
     if not renderer.is_file():
         raise VoiceError("Falta el adaptador voz.py de Videos Explicativos Claude.")
-    script = (job / "voz.txt").read_text("utf8").strip()
+    if script_override is not None:
+        script = script_override.strip()
+    elif (job / "voz-narracion.txt").is_file():
+        script = (job / "voz-narracion.txt").read_text("utf8").strip()
+    else:
+        script = (job / "voz.txt").read_text("utf8").strip()
     if not 1 <= len(script) <= 5000:
         raise VoiceError("El guion supera el tamaño admitido por ElevenLabs.")
 

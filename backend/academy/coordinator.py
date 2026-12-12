@@ -286,13 +286,15 @@ def _build_general_plan_from_remote(selected: RoutingPlan, text: str, subject: s
             or any(w in label.lower() for w in ("cambio", "variación", "variacion", "diferencia", "incremento"))
         )
         try:
-            _, _, si_val, si_unit, _ = units.extract_measurement_from_quote(
+            raw_v, raw_u, si_val, si_unit, dim = units.extract_measurement_from_quote(
                 quote,
                 expected_unit=item.unit or "",
                 field_name=item.field,
                 label=label,
                 temperature_delta=is_temp_delta,
             )
+            if dim == "angle" and raw_u.lower() in {"°", "º", "deg", "degree", "degrees", "grado", "grados"}:
+                si_val, si_unit = float(raw_v), "°"
             inputs[item.field] = Datum(label=label, value=si_val, unit=si_unit, source="enunciado", evidence=quote)
         except InterpretationError:
             inputs[item.field] = Datum(label=label, value=quote, unit=item.unit or "", source="enunciado", evidence=quote)
@@ -527,6 +529,7 @@ _PRIORITY_GENERAL_SIGNAL = re.compile(
     r"\b(?:máximos?\s+y\s+mínimos?|puntos?\s+críticos?|extremos?\s+(?:locales?|relativos?))\b|"
     r"\[\s*\[|\b(?:determinante|inversa|valores?\s+propios?|eigenvalores?|producto\s+(?:punto|cruz|vectorial))\b|"
     r"\bgas\s+ideal\b|\bPV\s*=\s*nRT\b|\bpéndulo\b|\bplano\s+inclinado\b|\blente\b|\bdistancia\s+focal\b|"
+    r"\bsnell\b|\brefracci[oó]n\b|\b[íi]ndice\s+de\s+refracci[oó]n\b|\bcomponentes?\s+(?:rectangulares|horizontal|vertical)\b|"
     r"\bfotón|fotones|planck\b|\bcapacitor|condensador\b|\bcoulomb\b|\bhooke|resorte|muelle\b|"
     r"\bcalorimetr|calor\s+específico\b|\blongitud\s+de\s+onda\b|\bfrecuencia\b|"
     r"\bcombinaciones\b|\bpermutaciones\b|\bC\s*\(\s*\d+\s*,\s*\d+\s*\)|\bP\s*\(\s*\d+\s*,\s*\d+\s*\)|\bbinomial\b|"
@@ -539,6 +542,12 @@ def _needs_general_local(text: str, choices: list[str]) -> bool:
     if _PRIORITY_GENERAL_SIGNAL.search(text):
         return True
     if text.count("=") >= 2:
+        return True
+    # Force vector decomposition (F + angle)
+    if re.search(r"\b(?:fuerza|tir[oó]n|tensi[oó]n|jala|empuja|arrastra)\b", text, re.I) and (
+        re.search(r"\b(?:[áa]ngulo|cuerda|componentes?|suelo|elevar)\b", text, re.I)
+        and re.search(r"°|º|grados?|rad", text, re.I)
+    ):
         return True
     # Multi-step dynamics (force + acceleration/velocity/kinetic energy + time)
     if re.search(r"\bfuerza\b", text, re.I) and re.search(r"\b(?:velocidad\s+final|energía\s+cinética)\b", text, re.I):
