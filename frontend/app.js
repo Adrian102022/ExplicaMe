@@ -19,7 +19,7 @@ const tasks = [
   { key: 'compute', step: 1, title: 'Calcular con Python', actor: 'Python' },
   { key: 'verify', step: 1, title: 'Verificar por separado', actor: 'Verificador' },
   { key: 'teach', step: 2, title: 'Preparar los materiales y el guion', actor: 'ExplicaMe' },
-  { key: 'voice', step: 3, title: 'Grabar la narración', actor: 'Voz de Windows' },
+  { key: 'voice', step: 3, title: 'Grabar la narración', actor: 'ElevenLabs' },
   { key: 'render', step: 4, title: 'Producir el video', actor: 'Motor de video y FFmpeg' },
 ];
 const materials = [
@@ -666,7 +666,9 @@ function taskDetail(task, project) {
         link('Practicar con ejercicios', `#proyecto/${project.id}/ejercicios`, 'text-link'));
     }
   } else if (task.key === 'voice' && project.narration_url) {
-    box.append(node('p', 'Narración de ensayo grabada.'), link('Escucharla', `#proyecto/${project.id}/explicacion`, 'text-link'));
+    const vProv = project.timeline?.voice?.info?.provider ?? project.explanation?.narration?.mode;
+    const msg = vProv === 'elevenlabs' ? 'Narración con ElevenLabs lista.' : 'Narración local lista.';
+    box.append(node('p', msg), link('Escucharla', `#proyecto/${project.id}/explicacion`, 'text-link'));
   } else if (task.key === 'render' && project.video_url) {
     box.append(node('p', `MP4 de ${number.format(project.video_seconds)} s, ${project.settings.format === 'landscape' ? 'horizontal 16:9' : 'vertical 9:16'}.`),
       link('Ver la lección', `#proyecto/${project.id}/video`, 'text-link'));
@@ -841,8 +843,8 @@ function renderExplanation(project) {
     ['Verificación', conceptual ? studySource(project.educational_package) : verified ? checks.length + ' comprobaciones independientes del resultado' : 'Sin verificar'],
     ...(project.educational_package && !conceptual ? [['Materiales de estudio', studySource(project.educational_package)],
       ['Práctica', general ? 'Python comprobó los cinco ejercicios y las cinco claves.' : 'Python resolvió y verificó los cinco ejercicios y comprobó las dos claves numéricas.']] : []),
-    ['Narración', project.timeline?.voice?.info?.provider === 'elevenlabs' ||
-      explanation.narration?.mode === 'elevenlabs' ? 'ElevenLabs con marcas de tiempo' : 'Voz de Windows, versión de ensayo'],
+    ['Narración', (project.timeline?.voice?.info?.provider ?? explanation.narration?.mode) === 'elevenlabs'
+      ? 'ElevenLabs con marcas de tiempo reales' : 'Windows SAPI (alternativa local)'],
     ['Video', 'Motor local de video y FFmpeg'],
   ].map(([term, value]) => {
     const div = node('div');
@@ -872,12 +874,14 @@ function renderExplanation(project) {
   const slot = $('narration-slot');
   const keepAudio = project.narration_url && project.phase !== 'narration';
   if (keepAudio && !slot.querySelector('audio')) {
+    const vProv = project.timeline?.voice?.info?.provider ?? explanation.narration?.mode;
+    const audioLabel = vProv === 'elevenlabs' ? 'Narración con ElevenLabs' : 'Narración de voz';
     const audio = node('audio');
     audio.src = project.narration_url;
     audio.controls = true;
     audio.preload = 'metadata';
-    audio.setAttribute('aria-label', 'Narración de ensayo');
-    slot.replaceChildren(node('p', 'Narración de ensayo', 'block-label'), audio);
+    audio.setAttribute('aria-label', audioLabel);
+    slot.replaceChildren(node('p', audioLabel, 'block-label'), audio);
   } else if (!keepAudio) {
     slot.replaceChildren();
   }
@@ -1029,7 +1033,7 @@ function renderNextStep(project, version) {
     draft: ['Listo para empezar', 'Preparo el cálculo, el guion y las escenas a partir de tu enunciado.', 'Preparar explicación', 'prepare'],
     script: ['Revisa el guion', project.educational_package?.version === 3 ?
       'La IA propuso esta explicación conceptual. Revisa las ideas y el guion antes de preparar la voz.' :
-      'Ya puedes estudiar la solución. Lee el guion y apruébalo cuando quieras preparar la narración de ensayo.', 'Aprobar guion y preparar voz', 'voice'],
+      'Ya puedes estudiar la solución. Lee el guion y apruébalo cuando quieras generar la narración.', 'Aprobar guion y preparar voz', 'voice'],
     narration: ['Escucha la narración', 'Si el audio suena bien, apruébalo y produzco el video.', 'Aprobar voz y producir video', 'render'],
   };
   let action = states[project.phase];
@@ -1060,11 +1064,13 @@ function renderNextStep(project, version) {
   title.textContent = heading;
   message.textContent = copy;
   if (project.narration_url && project.phase === 'narration') {
+    const vProv = project.timeline?.voice?.info?.provider ?? project.explanation?.narration?.mode;
+    const audioLabel = vProv === 'elevenlabs' ? 'Narración con ElevenLabs' : 'Narración de voz';
     const audio = node('audio');
     audio.src = project.narration_url;
     audio.controls = true;
     audio.preload = 'metadata';
-    audio.setAttribute('aria-label', 'Narración de ensayo');
+    audio.setAttribute('aria-label', audioLabel);
     actions.append(audio);
   }
   actions.append(actionButton(project, version, buttonLabel, actionName, !(actionName === 'prepare' && project.status === 'failed')));

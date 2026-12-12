@@ -211,22 +211,55 @@ def inspect_video(path):
     return seconds, streams["video"]["width"], streams["video"]["height"]
 
 
-def prepare_voice(job, log):
-    try:
-        if voice.provider() == "elevenlabs":
-            return voice.synthesize(job, log)
-    except voice.VoiceError as error:
-        raise WorkflowError(str(error)) from None
+def _run_sapi_voice(job, log, *, fallback_from=None, fallback_reason=None):
     if sys.platform != "win32" or not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
-        raise WorkflowError("La narración de ensayo requiere la voz en español de Windows y las herramientas locales de video.")
+        raise WorkflowError("La narración local requiere la voz en español de Windows y las herramientas locales de video.")
     checked(
         [sys.executable, "-c", "from pathlib import Path; from explicame.voice_rehearsal import synthesize; "
          "import sys; synthesize(Path(sys.argv[1]))", str(job)],
         log, timeout=120,
     )
     if not (job / "voz" / "voz.wav").is_file():
-        raise WorkflowError("No se pudo guardar la narración de ensayo.")
-    return {"provider": "sapi", "model": "Helena"}
+        raise WorkflowError("No se pudo guardar la narración local.")
+    dur = None
+    words_count = None
+    tl_path = job / "voz" / "timeline.json"
+    if tl_path.is_file():
+        try:
+            tl = json.loads(tl_path.read_text("utf8"))
+            dur = tl.get("dur")
+            words_count = len(tl.get("palabras", []))
+        except (OSError, ValueError):
+            pass
+    info = {
+        "provider": "sapi",
+        "model": "Helena",
+        "voice_id": "Microsoft Helena Desktop",
+        "sync": "syllable_estimated",
+        **({"duration": dur} if dur is not None else {}),
+        **({"words": words_count} if words_count is not None else {}),
+        **({"fallback_from": fallback_from, "fallback_reason": fallback_reason} if fallback_from else {}),
+    }
+    return info
+
+
+def prepare_voice(job, log):
+    try:
+        active = voice.provider()
+        fallback = voice.fallback_provider()
+    except voice.VoiceError as error:
+        raise WorkflowError(str(error)) from None
+
+    if active == "elevenlabs":
+        try:
+            return voice.synthesize(job, log)
+        except voice.VoiceError as error:
+            if fallback == "sapi":
+                logger.warning("ElevenLabs falló (%s); usando respaldo Windows SAPI.", error)
+                return _run_sapi_voice(job, log, fallback_from="elevenlabs", fallback_reason=str(error))
+            raise WorkflowError(str(error)) from None
+
+    return _run_sapi_voice(job, log)
 
 
 def produce_video(job, folder, settings, log):
@@ -319,7 +352,7 @@ def run(store, project_id, action, row, folder, job):
         logger.exception("Falló la etapa %s del proyecto %s", action, project_id)
         messages = {
             Action.PREPARE: "Ocurrió un error al preparar la explicación. Inténtalo de nuevo.",
-            Action.VOICE: "No se pudo generar el audio. El paquete sigue disponible. Revisa la voz Helena de Windows.",
+            Action.VOICE: "No se pudo generar el audio. El paquete sigue disponible. Revisa la configuración de voz.",
             Action.RENDER: "No se pudo terminar el video. El paquete y la narración siguen disponibles.",
         }
         store.failed(project_id, messages[action])

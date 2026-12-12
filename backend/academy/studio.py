@@ -56,13 +56,15 @@ def studio_report(script, shots, title, level):
     hooks = [script["hook"], "¿Cómo compruebas este resultado?", "¿Qué cambia si modificas los datos?"]
     if not shots[0]["variables"]:
         hooks = [script["hook"], "¿Dónde se observa esta idea?", "¿Cómo la explicarías con un ejemplo?"]
+    voice_mode = (os.getenv("EXPLICAME_VOICE_PROVIDER") or "elevenlabs").strip().lower()
+    voice_model = (os.getenv("ELEVENLABS_MODEL_ID") or os.getenv("ELEVENLABS_MODEL") or "eleven_multilingual_v2").strip()
     return {"title": title, "audience": level, "hooks": hooks, "words": count_words(text),
             "estimated_seconds": pacing.get("total_s", script["est_seconds"]),
             "beats": [{"start": b["inicio"], "line": b["texto"]} for b in pacing.get("beats", [])
                       if isinstance(b, dict) and isinstance(b.get("inicio"), (float, int)) and isinstance(b.get("texto"), str)],
             "editorial_suggestions": edits.get("total_cambios"), "anchors": [s["anchor"] for s in shots],
             "skills": skill_status(), "rhythm_source": "content-studio-pro" if pacing else "local",
-            "voice": "Windows SAPI · ensayo local"}
+            "voice": f"ElevenLabs · {voice_model}" if voice_mode == "elevenlabs" else "Windows SAPI · Helena"}
 
 
 def fall_script(spec, solution, copy):

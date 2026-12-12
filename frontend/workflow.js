@@ -207,8 +207,10 @@ export function createWorkflow({ root, panel, node, icon, link, animate, reduceM
       case 'materials': return pack?.version === 3 ? 'Agente redactor · IA' : 'Python';
       case 'script': return 'Estudio y skills';
       case 'review_script': case 'review_voice': return 'Tú';
-      case 'voice': return project.timeline?.voice?.info?.provider === 'elevenlabs' ||
-        project.explanation?.narration?.mode === 'elevenlabs' ? 'ElevenLabs' : 'Voz de Windows';
+      case 'voice': {
+        const voiceProv = project.timeline?.voice?.info?.provider ?? project.explanation?.narration?.mode;
+        return voiceProv === 'elevenlabs' ? 'ElevenLabs' : 'Voz de Windows';
+      }
       case 'render': return 'Chrome y FFmpeg';
       default: return 'SQLite local';
     }
@@ -525,12 +527,37 @@ export function createWorkflow({ root, panel, node, icon, link, animate, reduceM
         break;
       }
       case 'voice': {
-        const service = T.voice?.info?.provider || e?.narration?.mode;
-        d.what = 'Genera la narración y las marcas de tiempo a partir del guion aprobado.';
-        d.actor = service === 'elevenlabs' ? 'ElevenLabs, con alineación de la voz.' : 'Voz en español de Windows (SAPI), en tu computadora.';
-        d.inputs = [['Guion', e ? e.script.split(/\s+/).length + ' palabras' : '—']];
-        if (project.narration_url) { d.results = ['Narración guardada en formato WAV.']; d.links.push(['Escuchar la narración', here('explicacion')]); }
-        d.tech = [['Archivo', 'engine/voz/voz.wav']];
+        const vInfo = T.voice?.info || {};
+        const service = vInfo.provider ?? e?.narration?.mode;
+        const isEleven = service === 'elevenlabs';
+        d.what = isEleven
+          ? 'Genera la narración con ElevenLabs y sincroniza las marcas de tiempo reales con las escenas.'
+          : 'Genera la narración de respaldo y las marcas de tiempo a partir del guion aprobado.';
+        d.actor = isEleven
+          ? `ElevenLabs (${vInfo.model || 'eleven_multilingual_v2'}), con marcas de tiempo reales.`
+          : 'Voz en español de Windows (SAPI · Helena).';
+        const inputs = [['Guion', e ? e.script.split(/\s+/).length + ' palabras' : '—']];
+        if (vInfo.voice_id) inputs.push(['Voz', vInfo.voice_id]);
+        else if (!isEleven && vInfo.model) inputs.push(['Voz', vInfo.model]);
+        d.inputs = inputs;
+        if (project.narration_url || vInfo.duration) {
+          const syncLabel = isEleven
+            ? (vInfo.sync === 'normalized_alignment'
+              ? 'Sincronización real (normalized_alignment)'
+              : 'Sincronización real (alignment con marcas de tiempo)')
+            : 'Sincronización estimada por sílabas';
+          d.results = [
+            isEleven ? 'Narración con ElevenLabs generada en WAV.' : 'Narración de respaldo guardada en WAV.',
+            vInfo.duration ? `Duración: ${seconds.format(vInfo.duration)} s` : '',
+            syncLabel,
+            vInfo.fallback_from ? 'Alternativa Windows SAPI activada tras fallo de ElevenLabs' : '',
+          ].filter(Boolean);
+          d.links.push(['Escuchar la narración', here('explicacion')]);
+        }
+        d.tech = [
+          ['Archivo', 'engine/voz/voz.wav'],
+          ['Sincronización', isEleven ? 'ElevenLabs with-timestamps → timeline.json' : 'timeline.json (sílabas)'],
+        ];
         break;
       }
       case 'render': {
