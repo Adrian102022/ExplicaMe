@@ -20,13 +20,23 @@ El motor de render se busca en `~/.codex/skills/videos-explicativos-claude`. Si 
 ## Flujo disponible
 
 1. Completa el enunciado o edita uno de los ejemplos. Puedes adjuntar un video MP4 o MOV de hasta 50 MB y hasta tres imágenes, PDF o archivos de texto de 10 MB cada uno.
-2. Consulta los resultados calculados y revisa el guion y el plan de escenas. Aprueba el guion para preparar la narración.
+2. Si falta un dato indispensable, responde la pregunta en el mismo proyecto. Consulta los resultados verificados y revisa el guion y el plan de escenas. Aprueba el guion para preparar la narración.
 3. Escucha y aprueba la voz de Windows antes de producir el video.
 4. Reproduce y descarga el MP4 desde el proyecto. El historial guarda la fecha, el tema, el estado y los archivos disponibles. Si se interrumpe un proceso, puedes reintentar el paso. Cuando ya hay un video disponible, un reintento fallido conserva ese archivo.
 
 La app usa el solver, el guion, la plantilla de escena, la voz de ensayo y el renderizador de FFmpeg que ya existían. El video de ensayo se genera a 30 fps. El formato vertical es de 540 × 960 y el horizontal de 1280 × 720 enmarca la escena vertical con márgenes laterales.
 
-Los archivos adjuntos quedan asociados al proyecto como referencia. La app trabaja a partir del enunciado y guarda las preferencias de público y estilo para cada proyecto. La plantilla actual siempre usa una demostración visual. La voz de Windows se usa para revisar el resultado. Para publicar un video, el flujo manual existente permite aprobar el guion e importar una narración con marcas de tiempo de ElevenLabs. La web no hace llamadas a ElevenLabs ni a OpenRouter. Consulta [el flujo de voz y render del motor](docs/ENGINE-INTEGRATION.md).
+Los archivos adjuntos quedan asociados al proyecto como referencia. El guion se adapta al público y la plantilla actual usa una demostración visual. La voz de Windows se usa para revisar el resultado. Para publicar un video, el flujo manual permite aprobar el guion e importar una narración con marcas de tiempo de ElevenLabs. Consulta [el flujo de voz y render del motor](docs/ENGINE-INTEGRATION.md).
+
+## Intérprete de la Fase 2
+
+ExplicaMe funciona con un intérprete local cuando faltan ambas variables de OpenRouter. Para activar el intérprete remoto, copia `.env.example` a `.env`, configura `OPENROUTER_API_KEY` y `OPENROUTER_MODEL` con un modelo que admita salidas estructuradas y reinicia `start.ps1`. Con `EXPLICAME_INTERPRETER=local` puedes usar solo el intérprete local. Cada interpretación remota envía el enunciado a OpenRouter. Python calcula y verifica los resultados. [Configuración, arquitectura y evidencia](docs/PHASE-2-INTELLIGENCE.md)
+
+## Paquete educativo de la Fase 3
+
+Cada nuevo proyecto de tiro parabólico incluye una solución explicada, un resumen teórico, cinco ejercicios con solución, un cuestionario de cinco preguntas y cinco tarjetas. Los materiales se guardan al preparar el guion. Puedes estudiarlos antes de producir el video y volver a abrirlos desde **Mis proyectos**.
+
+La redacción usa plantillas locales por defecto. `EXPLICAME_EDUCATOR=openrouter` habilita una solicitud adicional de redacción con el modelo configurado. Es independiente de `EXPLICAME_INTERPRETER`. Para trabajar sin llamadas externas, configura ambos en `local`. [Configuración y pruebas de la Fase 3](docs/PHASE-3-EDUCATION.md)
 
 ## Estructura
 
@@ -41,7 +51,7 @@ Los archivos adjuntos quedan asociados al proyecto como referencia. La app traba
 | `docs/` | Documentación técnica del motor y del prototipo |
 | `.data/` | Datos locales excluidos de Git |
 
-La API tiene `GET /api/health`, `GET/POST /api/projects`, `GET /api/projects/{id}` y `POST /api/projects/{id}/generate`. Los estados y medios del proyecto están disponibles con `GET` en `/status`, `/narration`, `/video` y `/download` bajo el mismo proyecto. Los archivos de referencia quedan fuera del directorio público.
+La API tiene `GET /api/health`, `GET/POST /api/projects`, `GET /api/projects/{id}` y `POST /api/projects/{id}/generate`. El proyecto recibe el dato faltante mediante `POST /api/projects/{id}/clarification`. Los estados y medios se consultan con `GET` en `/status`, `/narration`, `/video` y `/download` bajo el mismo proyecto. Los archivos de referencia quedan fuera del directorio público.
 
 ## Pruebas
 
@@ -55,6 +65,8 @@ La prueba en Chrome crea dos proyectos. Para aislarlos, arranca la app en otra t
 
 ```powershell
 $env:EXPLICAME_DATA = Join-Path $env:TEMP ('explicame-test-' + [guid]::NewGuid())
+$env:EXPLICAME_INTERPRETER = 'local'
+$env:EXPLICAME_EDUCATOR = 'local'
 .\.venv\Scripts\python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001
 ```
 

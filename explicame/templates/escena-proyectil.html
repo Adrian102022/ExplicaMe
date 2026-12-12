@@ -50,7 +50,7 @@
 /*__NUMS__*/
 X.listo(() => {
   const $ = (id) => document.getElementById(id);
-  const fmt = (x, d = 1) => x.toFixed(d).replace('.', ',');
+  const fmt = (x, d = 2) => Number(x.toFixed(d)).toString().replace('.', ',');
   const set = (el, o) => Object.entries(o).forEach(([k, v]) => el.setAttribute(k, v));
   // ---- geometría ----
   const O = { x: 190, y: 800 }, L = 440, a = N.A_RAD;
@@ -65,10 +65,10 @@ X.listo(() => {
   line($('aVyl'), $('aVyh'), tip.x + 40, O.y, tip.x + 40, tip.y);
   set($('aProy'), { d: `M${tip.x} ${tip.y} L${tip.x} ${O.y} M${tip.x} ${tip.y} L${tip.x + 40} ${tip.y}` });
   set($('aArc'), { d: `M${O.x + 120} ${O.y} A120 120 0 0 0 ${O.x + 120 * Math.cos(a)} ${O.y - 120 * Math.sin(a)}` });
-  set($('tV0'), { x: tip.x - 20, y: tip.y - 130 }); $('tV0').textContent = `v₀ = ${fmt(N.V0, N.V0 % 1 ? 1 : 0)} m/s`;
+  set($('tV0'), { x: tip.x - 20, y: tip.y - 130 }); $('tV0').textContent = `v₀ = ${fmt(N.V0)} m/s`;
   set($('tVx'), { x: (O.x + tip.x) / 2, y: O.y + 120 }); $('tVx').textContent = `vx = ${fmt(N.VX)} m/s`;
   set($('tVy'), { x: tip.x + 85, y: (O.y + tip.y) / 2 + 20 }); $('tVy').textContent = `vy = ${fmt(N.VY)}`;
-  set($('tAng'), { x: O.x + 140, y: O.y - 22 }); $('tAng').textContent = `${fmt(N.ANG, N.ANG % 1 ? 1 : 0)}°`;
+  set($('tAng'), { x: O.x + 140, y: O.y - 22 }); $('tAng').textContent = `${fmt(N.ANG)}°`;
   // trayectoria B (escala 1:1 en ambos ejes)
   const gy = 1330, x0 = 90, s = Math.min(900 / N.RANGE, 360 / Math.max(N.H_MAX, 1));
   const P = (tp) => ({ x: x0 + s * N.VX * tp, y: gy - s * Math.max(0, N.H0 + N.VY * tp - 0.5 * N.G * tp * tp) });

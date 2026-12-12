@@ -6,7 +6,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
-from backend.schemas.projects import GenerateRequest, Project, ProjectInput, ProjectStatus, ProjectSummary
+from backend.schemas.intelligence import ClarificationReply, ProblemSpec
+from backend.schemas.projects import Action, GenerateRequest, Project, ProjectInput, ProjectStatus, ProjectSummary
+from backend.services.intelligence import apply_reply
+from backend.services.openrouter import InterpretationError
 from backend.services.store import present
 from backend.services.uploads import save_attachments
 from backend.services.workflow import process
@@ -26,7 +29,7 @@ def create(store, data, videos, materials):
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise
-    return present(store.get(project_id))
+    return present(store.get(project_id), detail=True)
 
 
 @router.post("", status_code=201, response_model=Project)
@@ -63,7 +66,7 @@ def lookup(request, project_id):
 
 @router.get("/{project_id}", response_model=Project)
 def get_project(project_id: UUID, request: Request):
-    return present(lookup(request, project_id)[1])
+    return present(lookup(request, project_id)[1], detail=True)
 
 
 @router.get("/{project_id}/status", response_model=ProjectStatus)
@@ -79,6 +82,24 @@ def generate(project_id: UUID, request: Request, tasks: BackgroundTasks, options
         raise HTTPException(409, "Esta etapa no está lista o ya se está procesando.")
     state = present(store.get(key))
     tasks.add_task(process, store, key, options.action)
+    return state
+
+
+@router.post("/{project_id}/clarification", status_code=202, response_model=ProjectStatus)
+def clarify(project_id: UUID, request: Request, tasks: BackgroundTasks, reply: ClarificationReply):
+    store, row = lookup(request, project_id)
+    original = row["interpretation"]
+    if row["phase"] != "clarification" or not original:
+        raise HTTPException(409, "El proyecto ya no está esperando esta respuesta.")
+    try:
+        updated = apply_reply(ProblemSpec.model_validate_json(original), reply.field, reply.answer)
+    except InterpretationError as error:
+        raise HTTPException(422, str(error)) from None
+    key = str(project_id)
+    if updated is None or not store.resume(key, original, updated):
+        raise HTTPException(409, "El proyecto ya no está esperando esta respuesta.")
+    state = present(store.get(key))
+    tasks.add_task(process, store, key, Action.PREPARE)
     return state
 
 

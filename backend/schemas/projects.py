@@ -2,6 +2,9 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field, field_validator
 
+from backend.schemas.education import EducationalPackage
+from backend.schemas.intelligence import Clarification
+
 
 class Action(StrEnum):
     PREPARE = "prepare"
@@ -41,9 +44,11 @@ class ProjectStatus(BaseModel):
     video_url: str | None
     download_url: str | None
     narration_url: str | None
+    clarification: Clarification | None = None
 
 
 class ProjectSummary(ProjectStatus):
+    has_package: bool
     title: str
     topic: str
     created_at: str
@@ -54,3 +59,4 @@ class Project(ProjectSummary):
     prompt: str
     attachments: list[dict]
     explanation: dict | None
+    educational_package: EducationalPackage | None

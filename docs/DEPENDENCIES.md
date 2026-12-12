@@ -33,3 +33,15 @@ Python ≥3.10 (stdlib, sin paquetes) y Node ≥20 (solo `node:test`). El panel 
 
 ## Panel Deska
 Sin dependencias: HTML/CSS/JS y `/__deska/sdk.js` que provee Deska. Prohibidos CDN y Google Fonts (CSP).
+
+## Interfaz web (rediseño 2026-12-11)
+Sin CDN: la CSP (`default-src 'self'`) obliga a servir todo desde `frontend/`. No se añadió ningún paso de build ni dependencia en tiempo de ejecución.
+
+| Recurso | Versión | Archivo | Licencia |
+|---|---|---|---|
+| Motion (motion.dev), solo `animate` y `stagger` empaquetados con esbuild en un ESM minificado (~79 KB, ~30 KB gzip) | 15.0.2 | `frontend/vendor/motion.min.js` | MIT (`frontend/vendor/MOTION-LICENSE.md`) |
+| STIX Two Text (titulares, variables físicas) | Fontsource 5 | `frontend/fonts/stix-two-text-*` | OFL 1.1 |
+| Hanken Grotesk variable (interfaz) | Fontsource 5 | `frontend/fonts/hanken-grotesk-*` | OFL 1.1 |
+| JetBrains Mono variable (ecuaciones, unidades, resultados; incluye griego para θ) | Fontsource 5 | `frontend/fonts/jetbrains-mono-*` | OFL 1.1 |
+
+Para regenerar Motion: en una carpeta aparte, `npm i motion esbuild`, crear `entry.mjs` con `export { animate, stagger } from 'motion';` y ejecutar `npx esbuild entry.mjs --bundle --format=esm --minify --legal-comments=eof --outfile=motion.min.js`.

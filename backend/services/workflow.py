@@ -11,12 +11,15 @@ from uuid import uuid4
 
 from explicame import render
 from explicame.config import ENGINE_DIR, ROOT, TEMPLATE
-from explicame.problem import parse_problem
-from explicame.script import build_script
-from explicame.solver import solve
-from explicame.video_input import SHOT_PLAN, build_job
+from explicame.script import teaching_script
+from explicame.verification import VerificationError
+from explicame.video_input import build_job, scene_plan
 
+from backend.schemas.intelligence import ProblemSpec
 from backend.schemas.projects import Action
+from backend.services.education import build_package
+from backend.services.intelligence import calculate, interpret, next_question
+from backend.services.openrouter import InterpretationError
 
 logger = logging.getLogger(__name__)
 media_lock = Lock()
@@ -26,31 +29,57 @@ class WorkflowError(Exception):
     pass
 
 
+def render_plan(settings):
+    return {"format": settings["format"], "quality": "previa", "fps": 30, "threads": 1, "motion_blur": 1,
+            "size": [1280, 720] if settings["format"] == "landscape" else [540, 960]}
+
+
 def prepare(store, project_id, row, job):
     store.progress(project_id, 0)
     try:
-        problem = parse_problem(row["prompt"])
-    except ValueError:
-        raise WorkflowError(
-            "Por ahora puedo explicar el tiro parabólico. Incluye una velocidad inicial "
-            "(por ejemplo, 20 m/s) y un ángulo (por ejemplo, 40°) sobre la horizontal."
-        ) from None
+        if row["interpretation"]:
+            spec = ProblemSpec.model_validate_json(row["interpretation"])
+        else:
+            spec = interpret(row["prompt"])
+            store.interpreted(project_id, spec)
+    except InterpretationError as error:
+        raise WorkflowError(str(error)) from None
+    if next_question(spec):
+        store.wait_for_answer(project_id)
+        return
+
     store.progress(project_id, 1)
     try:
-        solution = solve(problem)
-        script = build_script(solution)
+        solution, report = calculate(spec)
+    except VerificationError as error:
+        logger.warning("Verificación fallida en %s: %s", project_id, error)
+        raise WorkflowError("El cálculo no pasó la verificación física. Revisa el enunciado antes de continuar.") from None
     except (ValueError, ArithmeticError):
         raise WorkflowError("Revisa la velocidad, el ángulo, la altura de lanzamiento y el valor de la gravedad.") from None
-    if solution["results"]["range"] <= 0:
-        raise WorkflowError("La distancia calculada es demasiado pequeña para mostrarla en el video.")
     store.progress(project_id, 2)
-    build_job(job, row["prompt"], solution, script, TEMPLATE)
-    store.prepared(project_id, {
-        "launch": f"{problem.v0:g} m/s a {problem.angle_deg:g}°",
+    settings = json.loads(row["settings"])
+    try:
+        package = build_package(spec, solution, report, settings["audience"])
+    except (ValueError, ArithmeticError):
+        raise WorkflowError("No se pudieron validar los materiales de estudio. Revisa los datos e inténtalo de nuevo.") from None
+    script = teaching_script(solution, settings["audience"])
+    shots = scene_plan(solution)
+    production = {
+        "problem_spec": spec.model_dump(),
+        "verification": report,
+        "scene_plan": shots,
+        "narration": {"mode": "windows_sapi_rehearsal", "source": "voz.txt"},
+        "render": render_plan(settings),
+    }
+    build_job(job, row["prompt"], solution, script, TEMPLATE, production=production)
+    results = solution["results"]
+    store.prepared(project_id, production | {
+        "launch": f"{spec.speed.value:g} m/s a {spec.angle.value:g}°",
         "script": script["text"],
-        "results": {key: solution["results"][key] for key in ("t_flight", "h_max", "range")},
-        "scenes": [description for _, description in SHOT_PLAN],
-    })
+        "results": {key: round(results[key], 2) or results[key] for key in ("t_flight", "h_max", "range")},
+        "calculation": {"results": results, "steps": solution["steps"]},
+        "scenes": [shot["description"] for shot in shots],
+    }, package)
 
 
 def checked(command, log, *, env=None, timeout=60):
@@ -87,7 +116,8 @@ def produce_video(job, folder, settings, log):
         raise WorkflowError("Falta configurar el motor local de video. Puedes volver a intentarlo después de configurarlo.")
     if not (job / "voz" / "voz.wav").is_file():
         raise WorkflowError("No se encontró la narración aprobada. Crea un proyecto para prepararla de nuevo.")
-    env = dict(os.environ)
+    plan = render_plan(settings)
+    env = {name: value for name, value in os.environ.items() if name != "OPENROUTER_API_KEY"}
     env["NODE_PATH"] = os.pathsep.join(filter(None, [str(ROOT / "jobs" / "node_modules"), env.get("NODE_PATH")]))
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
     preload = ROOT / "backend" / "services" / "local-render.cjs"
@@ -99,7 +129,8 @@ def produce_video(job, folder, settings, log):
     run_renderer("comprobar", timeout=90)
     source = job / "resultados" / "video-previa.mp4"
     source.unlink(missing_ok=True)
-    run_renderer("video", "--calidad", "previa", "--hilos", "1", "--mb", "1", timeout=720)
+    run_renderer("video", "--calidad", plan["quality"], "--fps", str(plan["fps"]),
+                 "--hilos", str(plan["threads"]), "--mb", str(plan["motion_blur"]), timeout=720)
     _, width, height = inspect_video(source)
     if (width, height) != (540, 960):
         raise WorkflowError("El video salió con un tamaño inesperado. Vuelve a producirlo.")
@@ -107,7 +138,7 @@ def produce_video(job, folder, settings, log):
     outputs.mkdir(exist_ok=True)
     key = uuid4().hex
     target = outputs / f"{key}.mp4"
-    if settings["format"] == "landscape":
+    if plan["format"] == "landscape":
         checked(
             ["ffmpeg", "-v", "error", "-y", "-i", str(source), "-vf",
              "scale=-2:720,pad=1280:720:(ow-iw)/2:0:color=0x172920,setsar=1",
@@ -117,7 +148,7 @@ def produce_video(job, folder, settings, log):
     else:
         shutil.copyfile(source, target)
     seconds, width, height = inspect_video(target)
-    if settings["format"] == "landscape" and (width, height) != (1280, 720):
+    if [width, height] != plan["size"]:
         raise WorkflowError("El video salió con un tamaño inesperado. Vuelve a producirlo.")
     return key, seconds
 

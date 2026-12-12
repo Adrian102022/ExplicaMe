@@ -5,6 +5,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
+from backend.schemas.intelligence import ProblemSpec
+from backend.services.intelligence import next_question
+
 
 class Store:
     def __init__(self, root: Path):
@@ -30,8 +33,13 @@ class Store:
                 prompt TEXT NOT NULL, created_at TEXT NOT NULL, settings TEXT NOT NULL,
                 attachments TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
                 phase TEXT NOT NULL DEFAULT 'draft', stage INTEGER NOT NULL DEFAULT 0,
-                error TEXT, explanation TEXT, video_key TEXT, video_seconds REAL
+                error TEXT, explanation TEXT, video_key TEXT, video_seconds REAL, interpretation TEXT
             )""")
+            columns = {column["name"] for column in db.execute("PRAGMA table_info(projects)")}
+            if "interpretation" not in columns:
+                db.execute("ALTER TABLE projects ADD COLUMN interpretation TEXT")
+            if "educational_package" not in columns:
+                db.execute("ALTER TABLE projects ADD COLUMN educational_package TEXT")
             db.execute("""UPDATE projects SET status = 'failed', error = ?
                           WHERE status = 'processing'""",
                        ("Se interrumpió el procesamiento. Puedes volver a intentarlo.",))
@@ -49,7 +57,10 @@ class Store:
 
     def list(self):
         with self.connection() as db:
-            return db.execute("SELECT * FROM projects ORDER BY created_at DESC").fetchall()
+            return db.execute("""SELECT id, title, topic, created_at, settings, status, phase, stage, error,
+                               video_key, video_seconds, interpretation,
+                               educational_package IS NOT NULL AS has_package
+                               FROM projects ORDER BY created_at DESC""").fetchall()
 
     def get(self, project_id):
         with self.connection() as db:
@@ -69,12 +80,27 @@ class Store:
         with self.connection() as db:
             db.execute("UPDATE projects SET stage = ? WHERE id = ?", (stage, project_id))
 
-    def prepared(self, project_id, explanation):
+    def interpreted(self, project_id, spec):
+        with self.connection() as db:
+            db.execute("UPDATE projects SET interpretation = ? WHERE id = ?", (spec.model_dump_json(), project_id))
+
+    def wait_for_answer(self, project_id):
+        with self.connection() as db:
+            db.execute("""UPDATE projects SET status = 'pending', phase = 'clarification', stage = 0
+                          WHERE id = ?""", (project_id,))
+
+    def resume(self, project_id, original, updated):
+        with self.connection() as db:
+            return db.execute("""UPDATE projects SET status = 'processing', phase = 'prepare', interpretation = ?, error = NULL
+                WHERE id = ? AND status = 'pending' AND phase = 'clarification' AND interpretation = ?""",
+                (updated.model_dump_json(), project_id, original)).rowcount == 1
+
+    def prepared(self, project_id, explanation, package):
         with self.connection() as db:
             db.execute("""UPDATE projects SET status = 'pending', phase = 'script', stage = 3,
-                topic = 'Tiro parabólico', title = ?, explanation = ? WHERE id = ?""",
+                topic = 'Tiro parabólico', title = ?, explanation = ?, educational_package = ? WHERE id = ?""",
                        (f"Tiro parabólico · {explanation['launch']}",
-                        json.dumps(explanation, ensure_ascii=False), project_id))
+                        json.dumps(explanation, ensure_ascii=False, allow_nan=False), package.model_dump_json(), project_id))
 
     def narrated(self, project_id):
         with self.connection() as db:
@@ -90,14 +116,23 @@ class Store:
             db.execute("UPDATE projects SET status = 'failed', error = ? WHERE id = ?", (message, project_id))
 
 
-def present(row):
+def present(row, *, detail=False):
     record = dict(row)
     prefix = f"/api/projects/{row['id']}"
     has_video = bool(row["video_key"])
+    clarification = None
+    if row["phase"] == "clarification":
+        clarification = next_question(ProblemSpec.model_validate_json(row["interpretation"]))
+    if detail:
+        record.update(
+            attachments=json.loads(row["attachments"]),
+            explanation=json.loads(row["explanation"]) if row["explanation"] else None,
+            educational_package=json.loads(row["educational_package"]) if row["educational_package"] else None,
+            has_package=bool(row["educational_package"]),
+        )
     record.update(
         settings=json.loads(row["settings"]),
-        attachments=json.loads(row["attachments"]),
-        explanation=json.loads(row["explanation"]) if row["explanation"] else None,
+        clarification=clarification,
         video_url=f"{prefix}/video?v={row['video_key']}" if has_video else None,
         download_url=f"{prefix}/download" if has_video else None,
         narration_url=f"{prefix}/narration" if row["phase"] in {"narration", "render", "complete"} else None,

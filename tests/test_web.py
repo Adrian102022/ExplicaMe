@@ -17,6 +17,9 @@ from explicame.cli import DEMO_PROBLEM
 
 class WebAppTests(unittest.TestCase):
     def setUp(self):
+        local = patch.dict("os.environ", {"EXPLICAME_INTERPRETER": "local", "EXPLICAME_EDUCATOR": "local"})
+        local.start()
+        self.addCleanup(local.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)

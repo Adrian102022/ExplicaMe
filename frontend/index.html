@@ -2,140 +2,354 @@
 <html lang="es-MX">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f7f0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f1f1e8">
   <title>ExplicaMe</title>
+  <link rel="icon" href="/static/assets/explicame-mark.png">
+  <link rel="preload" href="/static/fonts/stix-two-text-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" type="module"></script>
 </head>
 <body>
   <a class="skip" href="#main">Ir al contenido</a>
-  <header class="topbar">
-    <div class="shell header-inner">
-      <a class="brand" href="#crear">
-        <span class="brand-icon"><svg aria-hidden="true"><use href="/static/assets/icons.svg#brand"/></svg></span>
-        <span>Explica<span class="brand-me">Me</span></span>
-      </a>
-      <nav aria-label="Navegación principal">
-        <a href="#crear" aria-current="page"><svg aria-hidden="true"><use href="/static/assets/icons.svg#pen"/></svg> Crear<span class="nav-extra">&nbsp;explicación</span></a>
-        <a href="#proyectos"><svg aria-hidden="true"><use href="/static/assets/icons.svg#folder"/></svg> Proyectos</a>
-      </nav>
-    </div>
+
+  <header class="masthead">
+    <a class="brand" href="#crear" aria-label="ExplicaMe, inicio">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path class="brand-axis" d="M4 27h24M4 27V5"/>
+        <path class="brand-arc" d="M6 26C11 8 19 8 26 26"/>
+        <circle class="brand-ball" cx="16" cy="12.5" r="2.6"/>
+      </svg>
+      <span class="brand-word" translate="no">ExplicaMe</span>
+    </a>
+    <nav class="primary-nav" aria-label="Navegación principal">
+      <a href="#crear" aria-current="page"><svg aria-hidden="true"><use href="/static/assets/icons.svg#plus"/></svg><span>Nueva explicación</span></a>
+      <a href="#proyectos"><svg aria-hidden="true"><use href="/static/assets/icons.svg#history"/></svg><span>Mis proyectos</span></a>
+    </nav>
+    <button type="button" class="icon-button" id="theme-toggle" aria-label="Modo oscuro" aria-pressed="false" title="Cambiar tema">
+      <svg class="theme-moon" aria-hidden="true"><use href="/static/assets/icons.svg#moon"/></svg>
+      <svg class="theme-sun" aria-hidden="true"><use href="/static/assets/icons.svg#sun"/></svg>
+    </button>
   </header>
 
-  <main id="main" class="shell" tabindex="-1">
-    <section id="create-view" aria-labelledby="create-heading">
-      <div class="hero">
-        <div class="hero-copy">
-          <h1 id="create-heading" tabindex="-1">Convierte cualquier idea en una <em>explicación visual.</em></h1>
-          <p>Describe un problema, comparte un concepto o añade un video. Nosotros preparamos la explicación.</p>
+  <main id="main" tabindex="-1">
+    <!-- ================= Portada ================= -->
+    <div id="create-view" class="view home">
+      <section class="hero" aria-labelledby="create-heading">
+        <h1 id="create-heading" tabindex="-1">De una pregunta a todo un mundo por aprender.</h1>
+        <div class="hero-aside">
+          <p class="lede">Describe un problema de física y ExplicaMe prepara una experiencia educativa completa: una lección en video, la solución verificada paso a paso y una explicación pensada para tu público.</p>
+          <button type="button" class="button primary hero-cta" id="start-brief">Empezar con un problema<svg aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></button>
         </div>
-        <figure class="diagram">
-          <div class="diagram-title">
-            <svg aria-hidden="true"><use href="/static/assets/icons.svg#trend"/></svg>
-            <figcaption>Tiro parabólico</figcaption>
-          </div>
-          <canvas id="trajectory" role="img" aria-label="Ejemplo de tiro parabólico con una curva desde el lanzamiento hasta el suelo."></canvas>
-          <div class="diagram-note"><span class="dot"></span> Trayectoria de lanzamiento</div>
-        </figure>
-      </div>
+      </section>
 
-      <div class="workspace">
-        <form id="create-form" class="card composer" enctype="multipart/form-data">
-          <div class="prompt-header">
-            <label for="prompt">¿Qué quieres explicar hoy?</label>
-            <span id="counter" aria-hidden="true">0 / 4,000</span>
-          </div>
-          <textarea id="prompt" name="prompt" required minlength="10" maxlength="4000" rows="4"
-            aria-describedby="prompt-help"
-            placeholder="Por ejemplo: Una pelota sale del suelo a 20 m/s con un ángulo de 40°. ¿Hasta dónde llega?"></textarea>
-          <p id="prompt-help" class="field-help">Por ahora puedes crear explicaciones de tiro parabólico.</p>
-
-          <div class="attachment-actions">
-            <button type="button" class="secondary" id="pick-video"><svg aria-hidden="true"><use href="/static/assets/icons.svg#video"/></svg> Añadir video</button>
-            <button type="button" class="secondary" id="pick-materials"><svg aria-hidden="true"><use href="/static/assets/icons.svg#image"/></svg> Añadir imagen o documento</button>
-            <input id="video-file" type="file" name="video" accept=".mp4,.mov" hidden>
-            <input id="material-files" type="file" name="materials" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt" multiple hidden>
-          </div>
-          <ul id="selected-files" class="selected-files" aria-label="Archivos adjuntos" hidden></ul>
-          <p id="file-note" class="field-help" hidden>Los archivos se guardan como referencia en tu proyecto.</p>
-
-          <details class="customize">
-            <summary><svg aria-hidden="true"><use href="/static/assets/icons.svg#sliders"/></svg> Personalizar <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
-            <div class="settings">
-              <label>Materia<select name="subject"><option value="auto">Automática</option><option value="physics">Física</option></select></label>
-              <label>Público<select name="audience"><option value="students">Estudiantes</option><option value="general">Público general</option><option value="advanced">Avanzado</option></select></label>
-              <label>Formato<select name="format"><option value="vertical">Vertical (9:16)</option><option value="landscape">Horizontal (16:9)</option></select></label>
-              <label>Estilo<select name="style"><option value="visual">Demostración visual</option><option value="steps">Paso a paso</option><option value="conceptual">Conceptual</option></select></label>
+      <!-- Un problema → un paquete. Contenido real producido para el ejemplo de la pelota. -->
+      <section class="spread" aria-labelledby="spread-heading">
+        <h2 id="spread-heading" class="visually-hidden">Qué recibes por cada problema</h2>
+        <div class="spread-source">
+          <p class="slip-kicker">Un problema</p>
+          <blockquote class="slip">Una pelota sale del suelo a 20&nbsp;m/s con un ángulo de 40°. Calcula el tiempo de vuelo, la altura máxima y el alcance.</blockquote>
+          <p class="slip-note">Este es el paquete que ExplicaMe produjo con este enunciado.</p>
+        </div>
+        <svg class="spread-links" aria-hidden="true"></svg>
+        <ul class="artifacts" aria-label="Materiales del paquete">
+          <li class="artifact artifact-video" data-artifact>
+            <div class="video-thumb" aria-hidden="true">
+              <svg viewBox="0 0 120 160" class="thumb-figure">
+                <path class="thumb-ground" d="M10 128h100"/>
+                <path class="thumb-arc" d="M14 128C38 40 80 40 104 128"/>
+                <circle class="thumb-ball" cx="59" cy="62" r="4"/>
+                <text x="12" y="26" class="thumb-title">¿Hasta dónde llega?</text>
+              </svg>
+              <span class="thumb-play"><svg><use href="/static/assets/icons.svg#play"/></svg></span>
+              <span class="thumb-time">0:32</span>
             </div>
-            <p class="field-help">La explicación usa una demostración visual. Guardamos tus preferencias de público y estilo en el proyecto.</p>
-          </details>
-          <p class="error" id="create-error" role="alert" hidden></p>
-          <div class="form-footer">
-            <button type="submit" class="primary" id="create-button">Crear mi explicación <svg aria-hidden="true"><use href="/static/assets/icons.svg#right"/></svg></button>
+            <div class="artifact-label"><h3>Lección en video</h3><p>Narrada, vertical u horizontal, para descargar en MP4.</p></div>
+          </li>
+          <li class="artifact artifact-solution" data-artifact>
+            <h3>Solución paso a paso</h3>
+            <ol class="mini-equations">
+              <li><span>vₓ = v₀·cos θ</span><b>15.32 m/s</b></li>
+              <li><span>t<sub>máx</sub> = v<sub>y0</sub> / g</span><b>1.31 s</b></li>
+              <li><span>x = vₓ·t</span><b>40.20 m</b></li>
+            </ol>
+          </li>
+          <li class="artifact artifact-script" data-artifact>
+            <h3>Explicación narrada</h3>
+            <p class="excerpt">“¿Hasta dónde llega? Imagina que lanzas una pelota a veinte metros por segundo y cuarenta grados…”</p>
+            <p class="artifact-foot"><svg aria-hidden="true"><use href="/static/assets/icons.svg#audio"/></svg>Guion adaptado al público, con narración de ensayo</p>
+          </li>
+          <li class="artifact artifact-summary" data-artifact>
+            <h3>Resumen de resultados</h3>
+            <dl class="mini-results">
+              <div><dt>Tiempo de vuelo</dt><dd>2.62 <span>s</span></dd></div>
+              <div><dt>Altura máxima</dt><dd>8.43 <span>m</span></dd></div>
+              <div><dt>Alcance</dt><dd>40.20 <span>m</span></dd></div>
+            </dl>
+          </li>
+          <li class="artifact artifact-check" data-artifact>
+            <h3>Verificación independiente</h3>
+            <p class="check-count"><b>6</b> comprobaciones superadas</p>
+            <p class="artifact-foot">Unidades, rangos físicos, ecuaciones, energía, simetría y trayectoria.</p>
+          </li>
+          <li class="artifact artifact-study" data-artifact>
+            <h3>Para practicar</h3>
+            <ul class="study-list">
+              <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#pen"/></svg>5 ejercicios con solución</li>
+              <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#quiz"/></svg>5 preguntas con explicación</li>
+              <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#cards"/></svg>5 tarjetas de estudio</li>
+            </ul>
+          </li>
+        </ul>
+      </section>
+
+      <!-- ================= Encargo ================= -->
+      <section class="brief" id="brief" aria-labelledby="brief-heading">
+        <div class="brief-head">
+          <h2 id="brief-heading">¿Qué quieres explicar hoy?</h2>
+          <p id="prompt-help">Por ahora resuelvo problemas de tiro parabólico. Matemáticas y otros temas de física llegarán después.</p>
+        </div>
+
+        <form id="create-form" class="brief-desk" enctype="multipart/form-data">
+          <div class="brief-main">
+            <div class="problem-sheet">
+              <label class="sheet-label" for="prompt">Enunciado del problema</label>
+              <textarea id="prompt" name="prompt" required minlength="10" maxlength="4000" rows="6" autocomplete="off"
+                aria-describedby="prompt-help create-error" placeholder="Escribe o pega el problema tal como aparece en tu libro o examen…"></textarea>
+              <div class="sheet-foot">
+                <div class="examples">
+                  <span id="examples-label">Usar un ejemplo:</span>
+                  <button type="button" class="example" data-example="ball">El tiro de una pelota</button>
+                  <button type="button" class="example" data-example="height">Una piedra desde una altura</button>
+                </div>
+                <output id="counter" aria-hidden="true" hidden></output>
+              </div>
+            </div>
+
+            <div class="references">
+              <p class="block-label" id="references-label">Material de referencia <span>(opcional)</span></p>
+              <div class="reference-actions" role="group" aria-labelledby="references-label">
+                <button type="button" class="reference" id="pick-materials" aria-label="Añadir imagen o documento">
+                  <svg aria-hidden="true"><use href="/static/assets/icons.svg#paperclip"/></svg>
+                  <span><b>Imagen o documento</b><small>PNG, JPG, WEBP, PDF o TXT. Hasta 3 de 10&nbsp;MB.</small></span>
+                </button>
+                <button type="button" class="reference" id="pick-video" aria-label="Añadir video">
+                  <svg aria-hidden="true"><use href="/static/assets/icons.svg#video"/></svg>
+                  <span><b>Video de referencia</b><small>MP4 o MOV. Hasta 50&nbsp;MB.</small></span>
+                </button>
+              </div>
+              <input id="video-file" type="file" name="video" accept=".mp4,.mov" hidden>
+              <input id="material-files" type="file" name="materials" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt" multiple hidden>
+              <ul id="selected-files" class="selected-files" aria-label="Archivos adjuntos" hidden></ul>
+              <p id="file-note" class="field-help" hidden>Se guardan con el proyecto como referencia.</p>
+            </div>
+            <p class="error" id="create-error" role="alert" hidden></p>
           </div>
+
+          <aside class="brief-side" aria-label="Contenido y preferencias del paquete">
+            <div class="package-list">
+              <p class="block-label">Tu paquete incluirá</p>
+              <ul>
+                <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#play"/></svg>Lección en video narrada</li>
+                <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#equation"/></svg>Solución paso a paso</li>
+                <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#text"/></svg>Explicación y guion</li>
+                <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#summary"/></svg>Resumen de resultados</li>
+                <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#shield"/></svg>Verificación del cálculo</li>
+                <li><svg aria-hidden="true"><use href="/static/assets/icons.svg#pen"/></svg><span>Ejercicios, cuestionario y tarjetas</span></li>
+              </ul>
+            </div>
+
+            <details class="preferences" id="settings-panel">
+              <summary id="settings-toggle"><span class="pref-head"><span class="block-label">Preferencias</span><span class="pref-summary" id="pref-summary">Estudiantes, video vertical, demostración visual</span></span><svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
+              <div class="pref-body">
+                <fieldset class="segmented">
+                  <legend>Público</legend>
+                  <label><input type="radio" name="audience" value="students" checked><span>Estudiantes</span></label>
+                  <label><input type="radio" name="audience" value="general"><span>Público general</span></label>
+                  <label><input type="radio" name="audience" value="advanced"><span>Avanzado</span></label>
+                </fieldset>
+                <fieldset class="segmented format-choice">
+                  <legend>Formato del video</legend>
+                  <label><input type="radio" name="format" value="vertical" checked><span><i class="ratio ratio-v" aria-hidden="true"></i>Vertical 9:16</span></label>
+                  <label><input type="radio" name="format" value="landscape"><span><i class="ratio ratio-h" aria-hidden="true"></i>Horizontal 16:9</span></label>
+                </fieldset>
+                <fieldset class="segmented">
+                  <legend>Estilo</legend>
+                  <label><input type="radio" name="style" value="visual" checked><span>Demostración visual</span></label>
+                  <label><input type="radio" name="style" value="steps"><span>Paso a paso</span></label>
+                  <label><input type="radio" name="style" value="conceptual"><span>Conceptual</span></label>
+                </fieldset>
+                <fieldset class="segmented">
+                  <legend>Materia</legend>
+                  <label><input type="radio" name="subject" value="auto" checked><span>Detectar</span></label>
+                  <label><input type="radio" name="subject" value="physics"><span>Física</span></label>
+                </fieldset>
+                <fieldset class="segmented review-choice">
+                  <legend>Revisión</legend>
+                  <label><input type="radio" name="review-mode" value="review" form="review-form" checked><span>Revisar guion y voz</span></label>
+                  <label><input type="radio" name="review-mode" value="auto" form="review-form"><span>Producir sin pausas</span></label>
+                </fieldset>
+                <p class="field-help">El guion se adapta al público; por ahora el video usa una demostración visual. Sin pausas, la producción avanza sola mientras esta página esté abierta.</p>
+              </div>
+            </details>
+
+            <button type="submit" class="button primary create-button" id="create-button">Crear mi experiencia de aprendizaje</button>
+            <span class="visually-hidden" id="send-status" role="status"></span>
+          </aside>
         </form>
+        <form id="review-form" hidden></form>
+      </section>
 
-        <aside class="card examples" aria-labelledby="example-heading">
-          <div class="section-icon"><svg aria-hidden="true"><use href="/static/assets/icons.svg#document"/></svg></div>
-          <h2 id="example-heading">Prueba con un ejemplo</h2>
-          <p>Elige un problema para partir de un enunciado listo para editar.</p>
-          <button type="button" class="example" data-example="ball">
-            <span><strong>El tiro de una pelota</strong><small>Lanzamiento a 20 m/s y 40°</small></span>
-            <svg aria-hidden="true"><use href="/static/assets/icons.svg#external"/></svg>
-          </button>
-          <button type="button" class="example" data-example="height">
-            <span><strong>Una piedra desde una altura</strong><small>Lanzamiento desde 5 metros</small></span>
-            <svg aria-hidden="true"><use href="/static/assets/icons.svg#external"/></svg>
-          </button>
-        </aside>
-      </div>
-    </section>
+      <!-- ================= Cómo trabaja ================= -->
+      <section class="method" aria-labelledby="method-heading">
+        <h2 id="method-heading">Cómo se prepara tu explicación</h2>
+        <ol class="method-steps">
+          <li><span class="actor">Intérprete</span><h3>Interpreta el enunciado</h3><p>Identifica las magnitudes, sus unidades y lo que se pide. Si falta un dato, te lo pregunta.</p></li>
+          <li><span class="actor">Python</span><h3>Calcula con un modelo físico</h3><p>Resuelve con ecuaciones deterministas. Ningún número sale de un modelo de lenguaje.</p></li>
+          <li><span class="actor">Verificador</span><h3>Comprueba por separado</h3><p>Revisa unidades, rangos, energía y la trayectoria antes de enseñar el resultado.</p></li>
+          <li><span class="actor">ExplicaMe</span><h3>Enseña y produce</h3><p>Prepara la guía de estudio, escribe el guion y produce el video con narración.</p></li>
+        </ol>
+      </section>
 
-    <section id="history-view" aria-labelledby="history-heading" hidden>
+      <section class="recents" aria-labelledby="recent-heading" hidden>
+        <div class="recents-head">
+          <h2 id="recent-heading">Continúa donde te quedaste</h2>
+          <a href="#proyectos" class="text-link">Ver todos</a>
+        </div>
+        <ul id="recent-list" class="covers"></ul>
+      </section>
+    </div>
+
+    <!-- ================= Biblioteca ================= -->
+    <section id="history-view" class="view sheet" aria-labelledby="history-heading" hidden>
       <div class="page-heading">
-        <div><h1 id="history-heading" tabindex="-1">Mis proyectos</h1><p>Consulta tus explicaciones y retoma las que tengas pendientes.</p></div>
-        <a class="primary" href="#crear"><svg aria-hidden="true"><use href="/static/assets/icons.svg#pen"/></svg> Nueva explicación</a>
+        <div>
+          <h1 id="history-heading" tabindex="-1">Mis proyectos</h1>
+          <p>Cada problema es un paquete con sus materiales. Abre uno para estudiarlo o seguir su producción.</p>
+        </div>
+        <a class="button primary" href="#crear"><svg aria-hidden="true"><use href="/static/assets/icons.svg#plus"/></svg> Nueva explicación</a>
       </div>
       <div id="history-content" aria-live="polite"></div>
     </section>
 
-    <section id="project-view" aria-labelledby="project-heading" hidden>
-      <a href="#proyectos" class="back"><svg aria-hidden="true"><use href="/static/assets/icons.svg#left"/></svg> Mis proyectos</a>
-      <div class="page-heading project-heading">
-        <div><h1 id="project-heading" tabindex="-1">Explicación</h1><p id="project-date"></p></div>
-        <span id="project-status" class="badge" role="status"></span>
-      </div>
+    <!-- ================= Proyecto ================= -->
+    <section id="project-view" class="view workspace" aria-labelledby="project-heading" hidden>
+      <a class="back-link" href="#proyectos"><svg aria-hidden="true"><use href="/static/assets/icons.svg#left"/></svg> Mis proyectos</a>
+      <header class="ws-head">
+        <div class="ws-title">
+          <h1 id="project-heading" tabindex="-1">Explicación</h1>
+          <div class="ws-meta">
+            <p id="project-date"></p>
+            <span id="project-status" class="status" role="status"></span>
+          </div>
+        </div>
+        <article class="statement" id="original" aria-labelledby="original-heading" hidden>
+          <h2 id="original-heading">Encargo</h2>
+          <p id="original-text"></p>
+          <details id="original-attachments" hidden><summary>Archivos adjuntos <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary><ul id="original-files" class="plain-list"></ul></details>
+        </article>
+      </header>
       <p class="error" id="project-error" role="alert" hidden></p>
-      <div class="project-grid">
-        <aside class="card progress" aria-labelledby="progress-heading">
-          <h2 id="progress-heading">Progreso</h2>
-          <ol id="stages" class="stages"></ol>
-        </aside>
-        <div class="project-content">
-          <article class="card project-body" id="project-body" aria-labelledby="project-detail-title" hidden>
-            <h2 id="project-detail-title"></h2>
-            <p id="project-message"></p>
-            <div id="project-action"></div>
-          </article>
-          <article class="card result" id="result" hidden aria-labelledby="video-heading">
-            <div class="result-header"><div><h2 id="video-heading">Video de ensayo</h2><p id="duration"></p></div>
-              <a class="primary" id="download"><svg aria-hidden="true"><use href="/static/assets/icons.svg#download"/></svg> Descargar MP4</a>
+
+      <div class="ws-body" id="agent-turn" hidden>
+        <nav class="package-nav" aria-label="Materiales del paquete">
+          <p class="block-label">Paquete</p>
+          <ul id="material-nav"></ul>
+        </nav>
+
+        <div class="ws-main">
+          <section class="pane" id="pane-produccion" data-pane="produccion" aria-labelledby="production-heading">
+            <article class="next-step" id="project-body" aria-labelledby="project-detail-title" hidden>
+              <h2 id="project-detail-title"></h2>
+              <p id="project-message"></p>
+              <div id="project-action"></div>
+            </article>
+            <section class="production" id="progress" aria-labelledby="production-heading" hidden>
+              <h2 id="production-heading" class="pane-title">Bitácora de producción</h2>
+              <ol id="stages" class="log"></ol>
+            </section>
+          </section>
+
+          <section class="pane" id="pane-video" data-pane="video" aria-labelledby="pane-video-title" hidden>
+            <article class="result" id="result" hidden>
+              <div class="section-head">
+                <div><h2 id="video-heading" class="pane-title">Video de ensayo</h2><p id="duration"></p></div>
+                <a class="button primary" id="download"><svg aria-hidden="true"><use href="/static/assets/icons.svg#download"/></svg> Descargar MP4</a>
+              </div>
+              <div class="video-frame"><video id="player" controls playsinline preload="metadata" aria-label="Video de ensayo"></video></div>
+              <p class="field-help">La narración usa la voz de Windows para esta versión de ensayo.</p>
+            </article>
+            <div class="pane-empty" id="video-empty">
+              <h2 id="pane-video-title" class="pane-title">Lección en video</h2>
+              <p id="video-empty-text">El video se produce después de la narración.</p>
             </div>
-            <video id="player" controls playsinline preload="metadata" aria-label="Video de ensayo"></video>
-            <p class="field-help">El video usa la voz de Windows para revisar el resultado antes de publicar.</p>
-          </article>
-          <article class="card explanation" id="explanation" hidden aria-labelledby="script-heading">
-            <h2 id="script-heading">Guion de la explicación</h2>
+            <details class="disclosure" id="scene-details" hidden>
+              <summary>Ver plan de escenas <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
+              <ol id="scene-list" class="scenes"></ol>
+            </details>
+          </section>
+
+          <section class="pane" id="pane-solucion" data-pane="solucion" aria-labelledby="solution-heading" hidden>
+            <h2 id="solution-heading" class="pane-title">Solución paso a paso</h2>
+            <figure class="plate result-plate">
+              <div class="plate-stage" data-figure="result"></div>
+              <figcaption class="plate-caption"><span><span class="fig-no">Fig. 1</span> <span id="result-caption">Trayectoria calculada.</span></span></figcaption>
+            </figure>
+            <div id="calculation-details" class="solution-steps">
+              <div id="final-answers" hidden></div>
+              <ol id="calculation-steps" class="equations"></ol>
+              <h3 class="sub-title">Hipótesis del modelo</h3>
+              <ul id="problem-assumptions" class="assumptions"></ul>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-explicacion" data-pane="explicacion" aria-labelledby="script-heading" hidden>
+            <h2 id="script-heading" class="pane-title">Guion de la explicación</h2>
+            <p class="pane-sub" id="script-audience"></p>
+            <div id="narration-slot"></div>
+            <p id="script-text" class="script-text"></p>
+          </section>
+
+          <section class="pane" id="pane-resumen" data-pane="resumen" aria-labelledby="summary-heading" hidden>
+            <h2 id="summary-heading" class="pane-title">Resumen de resultados</h2>
+            <div id="theory" class="study-block" hidden></div>
             <dl id="measurements" class="measurements"></dl>
-            <p id="script-text"></p>
-            <details class="customize"><summary>Ver plan de escenas <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary><ol id="scene-list"></ol></details>
-          </article>
-          <details class="card original" id="original" hidden>
-            <summary>Enunciado y archivos <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
-            <p id="original-text"></p>
-            <ul id="original-files" class="plain-list"></ul>
-          </details>
+            <h3 class="sub-title">Datos del problema</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th scope="col">Magnitud</th><th scope="col">Valor</th><th scope="col">Origen</th></tr></thead>
+                <tbody id="given-rows"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="pane" data-pane="ejercicios" aria-labelledby="practice-heading" hidden>
+            <h2 id="practice-heading" class="pane-title">Ejercicios similares</h2>
+            <p class="pane-sub">Usa las mismas hipótesis del problema original. Abre cada solución para comprobar tus resultados.</p>
+            <div id="practice" class="study-block"></div>
+          </section>
+
+          <section class="pane" data-pane="cuestionario" aria-labelledby="quiz-heading" hidden>
+            <h2 id="quiz-heading" class="pane-title">Cuestionario</h2>
+            <p class="pane-sub">Elige una respuesta por pregunta. Al terminar podrás revisar cada explicación.</p>
+            <form id="quiz" class="study-block"></form>
+          </section>
+
+          <section class="pane" data-pane="tarjetas" aria-labelledby="cards-heading" hidden>
+            <h2 id="cards-heading" class="pane-title">Tarjetas de estudio</h2>
+            <p class="pane-sub">Intenta responder de memoria antes de abrir cada tarjeta.</p>
+            <div id="flashcards" class="study-block"></div>
+          </section>
+
+          <section class="pane" id="pane-verificacion" data-pane="verificacion" aria-labelledby="check-heading" hidden>
+            <h2 id="check-heading" class="pane-title">Verificación</h2>
+            <p class="verified" id="verified-label" hidden><svg aria-hidden="true"><use href="/static/assets/icons.svg#shield"/></svg>Cálculo verificado</p>
+            <ul id="verification-checks" class="checks" hidden></ul>
+            <h3 class="sub-title">Cómo se obtuvo</h3>
+            <dl class="provenance" id="provenance"></dl>
+          </section>
         </div>
       </div>
     </section>

@@ -14,4 +14,23 @@
   <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
   <symbol id="trend" viewBox="0 0 24 24"><path d="M3 3v16h18M6 15c5-10 10-10 15 0"/></symbol>
   <symbol id="document" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.2 6.5M4 5v6h6m2-4v5l3 2"/></symbol>
+  <symbol id="chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="paperclip" viewBox="0 0 24 24"><path d="m8 14 6-6a2.5 2.5 0 0 1 3.5 3.5l-7.7 7.7a4 4 0 0 1-5.7-5.7l8.2-8.2a5 5 0 0 1 7.1 7.1l-7.2 7.2"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19m0-14-1.4 1.4M6.4 17.6 5 19"/></symbol>
+  <symbol id="height" viewBox="0 0 24 24"><path d="M3 20h18M6 17V5m-3 3 3-3 3 3m3 9c2-1 4-4 5-8m0 0 1 3m-1-3-3 1"/></symbol>
+  <symbol id="local" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+  <symbol id="replay" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke-width="1.2"/></symbol>
+  <symbol id="equation" viewBox="0 0 24 24"><path d="M17 5H7l5 7-5 7h10"/></symbol>
+  <symbol id="text" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h11M4 18h7"/></symbol>
+  <symbol id="summary" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="quiz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.4"/><path d="M12 17h.01" stroke-width="2.2"/></symbol>
+  <symbol id="cards" viewBox="0 0 24 24"><rect x="3.5" y="7" width="13" height="13" rx="2"/><path d="M7.5 4h11a2 2 0 0 1 2 2v11"/></symbol>
+  <symbol id="production" viewBox="0 0 24 24"><path d="M4 19h16M6 19V9l4 3V9l4 3V5h4v14"/></symbol>
+  <symbol id="audio" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></symbol>
 </svg>

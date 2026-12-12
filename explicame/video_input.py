@@ -29,7 +29,19 @@ def _scene_numbers(sol: dict) -> dict:
             "T_APEX": r["t_apex"], "T_FLIGHT": r["t_flight"], "H0": i["h0"], "H_MAX": r["h_max"], "RANGE": r["range"]}
 
 
-def build_job(out: Path, problem_text: str, solution: dict, script: dict, template: Path) -> dict:
+def scene_plan(solution):
+    i, r = solution["inputs"], solution["results"]
+    return [
+        {"anchor": anchor, "description": description,
+         "variables": {key: (i[key] if key in i else r[key]) for key in keys}}
+        for (anchor, description), keys in zip(SHOT_PLAN, (
+            ("t_flight", "range"), ("v0", "angle_deg"), ("vx",), ("vy0",), ("g", "h0"),
+            ("t_apex", "h_max"), ("h_max",), ("t_flight",), ("range",),
+        ), strict=True)
+    ]
+
+
+def build_job(out: Path, problem_text: str, solution: dict, script: dict, template: Path, *, production=None) -> dict:
     out = Path(out)
     (out / "voz").mkdir(parents=True, exist_ok=True)
     (out / "resultados").mkdir(exist_ok=True)
@@ -42,11 +54,17 @@ def build_job(out: Path, problem_text: str, solution: dict, script: dict, templa
         "# Fuentes\n\nTodos los datos numéricos se calculan con las ecuaciones del movimiento uniformemente acelerado "
         "(tiro parabólico sin rozamiento, g constante). Ver `solution.json` (pasos y fórmulas). "
         "No hay datos externos que citar.\n", "utf-8")
-    (out / "plan-de-planos.md").write_text("# Plan de planos\n\n" + "\n".join(f"- **{a}** → {v}" for a, v in SHOT_PLAN) + "\n", "utf-8")
+    plan = SHOT_PLAN
+    if production is not None:
+        (out / "intelligence.json").write_text(json.dumps(production, ensure_ascii=False, indent=2, allow_nan=False), "utf-8")
+        plan = [(shot["anchor"], shot["description"] + " (" + ", ".join(
+            f"{name}={value:.6g}" for name, value in shot["variables"].items()
+        ) + ")") for shot in production["scene_plan"]]
+    (out / "plan-de-planos.md").write_text("# Plan de planos\n\n" + "\n".join(f"- **{a}** → {v}" for a, v in plan) + "\n", "utf-8")
     html = Path(template).read_text("utf-8")
     html = html.replace("/*__NUMS__*/", "const N = " + json.dumps(_scene_numbers(solution)) + ";")
     (out / "escena.html").write_text(html, "utf-8")
     job = {"schema": 1, "status": "ready_for_voice", "engine_input_files": sorted(p.name for p in out.iterdir()),
-           "anchors": ANCHORS, "next": "voz (ElevenLabs o prueba) -> render.mjs comprobar -> hoja -> video"}
+           "anchors": script.get("anchors", ANCHORS), "next": "voz (ElevenLabs o prueba) -> render.mjs comprobar -> hoja -> video"}
     (out / "job.json").write_text(json.dumps(job, ensure_ascii=False, indent=2), "utf-8")
     return job
