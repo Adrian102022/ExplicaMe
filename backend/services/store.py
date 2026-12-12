@@ -5,8 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
-from backend.schemas.intelligence import ProblemSpec
-from backend.services.intelligence import next_question
+from backend.academy.coordinator import next_question, restore
 
 
 class Store:
@@ -96,10 +95,11 @@ class Store:
                 (updated.model_dump_json(), project_id, original)).rowcount == 1
 
     def prepared(self, project_id, explanation, package):
+        topic = explanation.get("topic", "Tiro parabólico")
         with self.connection() as db:
             db.execute("""UPDATE projects SET status = 'pending', phase = 'script', stage = 3,
-                topic = 'Tiro parabólico', title = ?, explanation = ?, educational_package = ? WHERE id = ?""",
-                       (f"Tiro parabólico · {explanation['launch']}",
+                topic = ?, title = ?, explanation = ?, educational_package = ? WHERE id = ?""",
+                       (topic, f"{topic} · {explanation['launch']}",
                         json.dumps(explanation, ensure_ascii=False, allow_nan=False), package.model_dump_json(), project_id))
 
     def narrated(self, project_id):
@@ -122,7 +122,7 @@ def present(row, *, detail=False):
     has_video = bool(row["video_key"])
     clarification = None
     if row["phase"] == "clarification":
-        clarification = next_question(ProblemSpec.model_validate_json(row["interpretation"]))
+        clarification = next_question(restore(row["interpretation"]))
     if detail:
         record.update(
             attachments=json.loads(row["attachments"]),

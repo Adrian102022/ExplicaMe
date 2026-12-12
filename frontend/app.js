@@ -37,7 +37,18 @@ const sources = {
   local_fallback: 'Se usó la guía local porque la redacción remota no estuvo disponible o no pasó la validación.',
   openrouter: 'Redacción con IA mediante OpenRouter',
 };
+function studySource(pack) {
+  if (pack.version === 3) return 'Lección y respuestas de IA · sin verificación matemática.';
+  if (!pack.normalized_fields?.length) return sources[pack.provider];
+  const labels = {overview: 'la teoría', summary: 'el resumen', notes: 'las explicaciones', narration: 'el guion',
+    cards: 'las tarjetas', quiz: 'el cuestionario', practice: 'los ejercicios', hook: 'la apertura',
+    concept: 'el concepto', takeaway: 'la síntesis', hint: 'la pista'};
+  const sections = new Set(pack.normalized_fields.map(field => labels[field.split('.')[0]]).filter(Boolean));
+  return `${sources[pack.provider]}. ExplicaMe ajustó automáticamente ${new Intl.ListFormat('es').format(sections)}.`;
+}
 const examples = {
+  horizontal: 'Un lanzador de béisbol arroja una pelota horizontalmente desde un barranco a 9 m/s. ¿Qué distancia horizontal y vertical recorre a los 1.5 segundos de caída?',
+  algebra: 'Resuelve 3x + 7 = 22.',
   ball: 'Una pelota sale del suelo a 20 m/s con un ángulo de 40°. Calcula el tiempo de vuelo, la altura máxima y el alcance.',
   height: 'Una piedra se lanza desde una altura de 5 metros a 15 m/s con un ángulo de 35°. ¿Cuánto tarda en caer y a qué distancia llega?',
 };
@@ -195,7 +206,7 @@ prompt.addEventListener('input', updateCounter);
 prompt.addEventListener('invalid', (event) => {
   event.preventDefault();
   prompt.setAttribute('aria-invalid', 'true');
-  showError('create-error', 'Escribe un enunciado de entre 10 y 4,000 caracteres.');
+  showError('create-error', 'Escribe un enunciado de entre 3 y 4,000 caracteres.');
   prompt.focus();
 });
 
@@ -207,7 +218,8 @@ function radioLabel(name) {
 function updatePreferenceSummary() {
   const format = document.querySelector('input[name="format"]:checked')?.value === 'landscape' ? 'video horizontal' : 'video vertical';
   const auto = document.querySelector('input[name="review-mode"]:checked')?.value === 'auto';
-  $('pref-summary').textContent = [radioLabel('audience'), format, radioLabel('style').toLowerCase()].join(', ')
+  const byAudience = document.querySelector('input[name="level"]:checked').value === 'auto';
+  $('pref-summary').textContent = [radioLabel(byAudience ? 'audience' : 'level'), format, radioLabel('style').toLowerCase()].join(', ')
     + (auto ? ', sin pausas' : '');
 }
 document.querySelectorAll('.preferences input').forEach((input) => input.addEventListener('change', updatePreferenceSummary));
@@ -221,12 +233,43 @@ preferences.addEventListener('toggle', () => {
   }
 });
 
+function setExample(text, subject) {
+  prompt.value = text;
+  const selected = createForm.elements.subject;
+  if (selected.value !== 'auto') selected.value = subject;
+  updateCounter();
+  showError('create-error', '');
+  prompt.focus();
+}
+
+const catalog = $('tool-catalog');
+catalog.addEventListener('toggle', async () => {
+  const list = $('tool-list');
+  if (!catalog.open || list.children.length) return;
+  try {
+    const { tools, concepts } = await api('/projects/capabilities');
+    list.replaceChildren();
+    if (concepts) list.append(node('p', 'También puedes preguntar por conceptos de física o matemáticas. La IA explica las ideas sin certificar cálculos.', 'field-help'));
+    for (const [subject, label] of [['math', 'Matemáticas'], ['physics', 'Física']]) {
+      const group = node('div', '', 'examples');
+      for (const tool of tools.filter(t => t.subject === subject)) {
+        const button = node('button', tool.title, 'example');
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          catalog.open = false;
+          setExample(tool.example, subject);
+        });
+        group.append(button);
+      }
+      list.append(node('h3', label, 'sub-title'), group);
+    }
+  } catch (error) {
+    list.textContent = error.message;
+  }
+});
 document.querySelectorAll('[data-example]').forEach((button) => {
   button.addEventListener('click', () => {
-    prompt.value = examples[button.dataset.example];
-    updateCounter();
-    showError('create-error', '');
-    prompt.focus();
+    setExample(examples[button.dataset.example], button.dataset.example === 'algebra' ? 'math' : 'physics');
   });
 });
 
@@ -298,8 +341,8 @@ createForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = $('create-button');
   if (button.disabled) return;
-  if (prompt.value.trim().length < 10) {
-    prompt.setCustomValidity('Escribe al menos 10 caracteres.');
+  if (prompt.value.trim().length < 3) {
+    prompt.setCustomValidity('Escribe al menos 3 caracteres.');
     prompt.reportValidity();
     return;
   }
@@ -514,7 +557,8 @@ function renderNav(project, active) {
     if (enabled) el.href = `#proyecto/${project.id}/${material.key}`;
     if (material.key === active) el.setAttribute('aria-current', 'page');
     const text = node('span', '', 'material-text');
-    text.append(node('span', material.label, 'material-name'), node('span', label, 'material-state'));
+    const name = material.key === 'solucion' && project.educational_package?.version === 3 ? 'Ideas clave' : material.label;
+    text.append(node('span', name, 'material-name'), node('span', label, 'material-state'));
     el.append(icon(material.icon), text);
     li.append(el);
     return li;
@@ -563,7 +607,18 @@ function chip(symbolText, text, note) {
 function taskDetail(task, project) {
   const e = project.explanation;
   const box = node('div', '', 'log-detail');
-  if (task.key === 'interpret' && e?.problem_spec) {
+  if (e?.problem_spec?.version === 2 && ['interpret','compute'].includes(task.key)) {
+    const spec = e.problem_spec;
+    const chips = node('div', '', 'chips');
+    if (task.key === 'interpret') {
+      box.append(node('p', spec.topic + ' · ' + (spec.interpreter_model || 'Intérprete local')));
+      for (const d of Object.values(spec.inputs)) chips.append(chip(d.label, [d.value, d.unit].join(' '), d.source));
+    } else {
+      box.append(node('p', 'Python · ' + (e.verification.precision === 'exact' ? 'Cálculo exacto' : 'Cálculo numérico')));
+      for (const step of answersOf(project)) chips.append(chip(step.title, step.display));
+    }
+    box.append(chips);
+  } else if (task.key === 'interpret' && e?.problem_spec) {
     const spec = e.problem_spec;
     const chips = node('div', '', 'chips');
     for (const key of ['speed', 'angle', 'height', 'gravity']) {
@@ -585,10 +640,10 @@ function taskDetail(task, project) {
     box.append(node('p', e.verification.status === 'verified' ? `${count} comprobaciones superadas.` : 'La verificación no se completó.'),
       link('Ver la verificación', `#proyecto/${project.id}/verificacion`, 'text-link'));
   } else if (task.key === 'teach' && e) {
-    box.append(node('p', `Guion para ${audienceLabels[project.settings.audience] || 'estudiantes'}, con ${e.scenes.length} escenas.`),
+    box.append(node('p', `Guion para ${e.studio?.audience || audienceLabels[project.settings.audience] || 'estudiantes'}, con ${e.scenes.length} escenas.`),
       link('Leer el guion', `#proyecto/${project.id}/explicacion`, 'text-link'));
     if (project.educational_package) {
-      box.append(node('p', sources[project.educational_package.provider]),
+      box.append(node('p', studySource(project.educational_package)),
         link('Practicar con ejercicios', `#proyecto/${project.id}/ejercicios`, 'text-link'));
     }
   } else if (task.key === 'voice' && project.narration_url) {
@@ -606,7 +661,8 @@ function showStages(project) {
   const list = $('stages');
   const { current, state, label } = progressOf(project);
   const fresh = [];
-  const items = tasks.map((task) => {
+  const conceptual = project.educational_package?.version === 3;
+  const items = tasks.filter(t => !conceptual || !['compute', 'verify'].includes(t.key)).map((task) => {
     const item = node('li', '', 'log-item');
     const done = task.step < current;
     const here = task.step === current;
@@ -660,10 +716,66 @@ function symbol(name, sub) {
   return i;
 }
 
+function answersOf(project) {
+  const solution = project.educational_package?.solution;
+  if (!solution) return [];
+  return solution.steps.filter(s => Object.hasOwn(solution.answers, s.id));
+}
+
+function renderStudio(project) {
+  const studio = project.explanation.studio;
+  $('studio-info').hidden = !studio;
+  if (!studio) return;
+  const report = $('studio-report');
+  report.replaceChildren(node('p', `${studio.words} palabras · ${studio.estimated_seconds} s estimados · ${studio.audience}`, 'field-help'));
+  const hooks = node('ol', '', 'scenes');
+  hooks.append(...studio.hooks.map(h => node('li', h)));
+  report.append(node('h3', 'Apertura del guion y alternativas', 'sub-title'), hooks);
+  if (studio.beats.length) {
+    const lines = node('ol', '', 'scenes');
+    for (const beat of studio.beats) lines.append(node('li', beat.start + ' s · ' + beat.line));
+    report.append(node('h3', 'Ritmo estimado por Content Studio Pro', 'sub-title'), lines);
+  }
+  const skills = node('ul', '', 'checks');
+  skills.append(node('li', 'Humanizer · pautas de redacción y revisión de frases de relleno.'),
+    node('li', studio.rhythm_source === 'local' ? 'Ritmo calculado localmente.' :
+      'Content Studio Pro · ' + (studio.editorial_suggestions ?? 0) + ' sugerencias de estilo.'),
+    node('li', studio.skills['videos-explicativos-claude'] ? 'Videos explicativos · escenas sincronizadas con la narración.' :
+      'Motor de video pendiente de instalación.'));
+  report.append(skills);
+  const download = node('button', 'Guardar guion y plan de escenas', 'button secondary');
+  download.type = 'button';
+  download.onclick = () => {
+    const data = [project.title, project.explanation.script, 'Plan de escenas',
+      ...project.explanation.scene_plan.map(s => s.anchor + ' · ' + s.description),
+      'Aperturas', ...studio.hooks, 'Ritmo estimado', ...studio.beats.map(b => b.start + ' s · ' + b.line)];
+    const href = URL.createObjectURL(new Blob([data.join('\n\n')], {type: 'text/plain;charset=utf-8'}));
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = 'ExplicaMe-guion.txt';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1500);
+  };
+  report.append(download);
+}
+
 function renderExplanation(project) {
   const explanation = project.explanation;
   if (!explanation) return;
-  const values = [
+  renderStudio(project);
+  const conceptual = project.educational_package?.version === 3;
+  $('solution-heading').textContent = conceptual ? 'Ideas clave · explicación de IA' : 'Solución paso a paso';
+  $('summary-heading').textContent = conceptual ? 'Resumen del tema' : 'Resumen de resultados';
+  $('practice-heading').nextElementSibling.textContent = conceptual ?
+    'Explica cada idea con tus palabras. Abre la pregunta para ver una respuesta de la IA.' :
+    'Usa las mismas hipótesis del problema original. Abre cada solución para comprobar tus resultados.';
+  $('quiz-heading').nextElementSibling.textContent = conceptual ?
+    'Las claves de este cuestionario las propone la IA. Revisa el razonamiento de cada respuesta.' :
+    'Elige una respuesta por pregunta. Al terminar podrás revisar cada explicación.';
+  $('problem-assumptions').previousElementSibling.hidden = !explanation.problem_spec?.assumptions?.length;
+  $('measurements').hidden = $('measurements').nextElementSibling.hidden = $('given-rows').closest('.table-wrap').hidden = conceptual;
+  const general = explanation.problem_spec?.version === 2;
+  const values = general ? answersOf(project).map(s => [s.title, null, s.display, '']) : [
     ['Tiempo de vuelo', symbol('t', 'v'), explanation.results.t_flight, 's'],
     ['Altura máxima', symbol('h', 'máx'), explanation.results.h_max, 'm'],
     ['Alcance', symbol('x', 'máx'), explanation.results.range, 'm'],
@@ -671,28 +783,31 @@ function renderExplanation(project) {
   $('measurements').replaceChildren(...values.map(([label, sym, value, unit]) => {
     const item = node('div');
     const dt = node('dt', label);
-    dt.append(sym);
-    const dd = node('dd', fixed.format(value));
+    if (sym) dt.append(sym);
+    const dd = node('dd', general ? value : fixed.format(value));
     dd.append(node('span', unit, 'unit'));
     item.append(dt, dd);
     return item;
   }));
 
   const spec = explanation.problem_spec;
-  $('given-rows').replaceChildren(...['speed', 'angle', 'height', 'gravity'].filter((key) => spec?.[key]).map((key) => {
-    const given = spec[key];
+  const inputs = general ? spec.inputs : spec;
+  const keys = general ? Object.keys(inputs) : ['speed', 'angle', 'height', 'gravity'];
+  $('given-rows').replaceChildren(...keys.filter(key => inputs?.[key]).map((key) => {
+    const given = inputs[key];
     const row = node('tr');
     const name = node('th');
     name.scope = 'row';
-    name.append(document.createTextNode(givenLabels[key][0] + ' '), node('i', givenLabels[key][1]));
+    if (general) name.textContent = given.label;
+    else name.append(document.createTextNode(givenLabels[key][0] + ' '), node('i', givenLabels[key][1]));
     const origin = given.source === 'enunciado' ? 'Del enunciado' + (given.evidence ? ': «' + given.evidence + '»' : '')
       : given.source === 'aclaración' ? 'Tu respuesta' : 'Supuesto del modelo';
-    row.append(name, node('td', withUnit(given.value, given.unit), 'num'), node('td', origin));
+    row.append(name, node('td', general ? [given.value, given.unit].join(' ') : withUnit(given.value, given.unit), 'num'), node('td', origin));
     return row;
   }));
 
   $('script-text').textContent = explanation.script;
-  $('script-audience').textContent = 'Escrito para ' + (audienceLabels[project.settings.audience] || 'estudiantes')
+  $('script-audience').textContent = 'Escrito para ' + (explanation.studio?.audience || audienceLabels[project.settings.audience] || 'estudiantes')
     + '. Es el texto que se narra en el video.';
   const verified = explanation.verification?.status === 'verified';
   $('verified-label').hidden = !verified;
@@ -700,11 +815,13 @@ function renderExplanation(project) {
   $('verification-checks').hidden = checks.length === 0;
   $('verification-checks').replaceChildren(...checks.map((check) => node('li', check.charAt(0).toUpperCase() + check.slice(1))));
   $('provenance').replaceChildren(...[
-    ['Interpretación', spec?.interpreter === 'openrouter' ? 'IA mediante OpenRouter, con cada dato localizado en el enunciado' : 'Analizador local de ExplicaMe'],
-    ['Cálculo', 'Python, modelo determinista de tiro parabólico (' + (explanation.calculation?.steps.length || 0) + ' ecuaciones)'],
-    ['Verificación', verified ? checks.length + ' comprobaciones independientes del resultado' : 'Sin verificar'],
-    ...(project.educational_package ? [['Materiales de estudio', sources[project.educational_package.provider]],
-      ['Práctica', 'Python resolvió y verificó los cinco ejercicios y comprobó las dos claves numéricas.']] : []),
+    ['Interpretación', conceptual ? 'Pregunta conceptual · OpenRouter' : spec?.interpreter === 'openrouter' ? 'IA mediante OpenRouter, con cada dato localizado en el enunciado' : 'Analizador local de ExplicaMe'],
+    ...(!conceptual ? [['Cálculo', 'Python · ' + (explanation.topic || 'Tiro parabólico') + ' · ' + (explanation.calculation?.steps.length || 0) + ' pasos']] : []),
+    ...(spec?.interpreter_model ? [['Modelo del intérprete', spec.interpreter_model]] : []),
+    ...(project.educational_package?.educator_model ? [['Modelo del redactor', project.educational_package.educator_model]] : []),
+    ['Verificación', conceptual ? studySource(project.educational_package) : verified ? checks.length + ' comprobaciones independientes del resultado' : 'Sin verificar'],
+    ...(project.educational_package && !conceptual ? [['Materiales de estudio', studySource(project.educational_package)],
+      ['Práctica', general ? 'Python comprobó los cinco ejercicios y las cinco claves.' : 'Python resolvió y verificó los cinco ejercicios y comprobó las dos claves numéricas.']] : []),
     ['Narración', 'Voz de Windows, versión de ensayo'],
     ['Video', 'Motor local de video y FFmpeg'],
   ].map(([term, value]) => {
@@ -713,8 +830,12 @@ function renderExplanation(project) {
     return div;
   }));
 
-  const steps = project.educational_package?.solution.steps ?? explanation.calculation?.steps ?? [];
-  $('calculation-steps').replaceChildren(...study.equations(steps));
+  const steps = project.educational_package?.solution?.steps ?? explanation.calculation?.steps ?? [];
+  $('calculation-steps').replaceChildren(...(conceptual ? project.educational_package.flashcards.map(card => {
+    const item = node('li', '', 'equation');
+    item.append(node('span', card.question, 'equation-title'), node('p', card.answer, 'step-note'));
+    return item;
+  }) : study.equations(steps)));
   $('problem-assumptions').replaceChildren(...(spec?.assumptions || []).map((item) => node('li', item)));
   $('scene-list').replaceChildren(...explanation.scenes.map((scene) => node('li', scene)));
   $('scene-details').hidden = !explanation.scenes.length;
@@ -807,7 +928,9 @@ function renderNextStep(project, version) {
   if (project.status === 'completed') {
     actions.replaceChildren(link('Ver la lección en video', `#proyecto/${project.id}/video`, 'button primary'));
     title.textContent = 'Tu paquete está listo';
-    message.textContent = 'La lección en video, la solución, la explicación, el resumen y la verificación ya están disponibles.';
+    message.textContent = project.educational_package?.version === 3 ?
+      'Puedes ver la lección y repasar las ideas con los ejercicios, las preguntas y las tarjetas de la IA.' :
+      'La lección en video, la solución, la explicación, el resumen y la verificación ya están disponibles.';
     body.dataset.tone = 'done';
     return;
   }
@@ -877,7 +1000,9 @@ function renderNextStep(project, version) {
 
   const states = {
     draft: ['Listo para empezar', 'Preparo el cálculo, el guion y las escenas a partir de tu enunciado.', 'Preparar explicación', 'prepare'],
-    script: ['Revisa el guion', 'Ya puedes estudiar la solución. Lee el guion y apruébalo cuando quieras preparar la narración de ensayo.', 'Aprobar guion y preparar voz', 'voice'],
+    script: ['Revisa el guion', project.educational_package?.version === 3 ?
+      'La IA propuso esta explicación conceptual. Revisa las ideas y el guion antes de preparar la voz.' :
+      'Ya puedes estudiar la solución. Lee el guion y apruébalo cuando quieras preparar la narración de ensayo.', 'Aprobar guion y preparar voz', 'voice'],
     narration: ['Escucha la narración', 'Si el audio suena bien, apruébalo y produzco el video.', 'Aprobar voz y producir video', 'render'],
   };
   let action = states[project.phase];

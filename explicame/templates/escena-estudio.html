@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>ExplicaMe · Estudio</title>
+<link rel="stylesheet" href="motor/explica.css">
+<script src="voz/timeline.js"></script><script src="motor/explica.js"></script>
+<style>
+#lienzo{background:radial-gradient(ellipse at 30% 30%,#234439,#081a19 77%)}
+#title{top:138px;font-size:78px;line-height:1.02}
+#step,#detail,#formula,#answer,#operation,#counter{position:absolute;left:85px;width:875px;text-align:center}
+#step,#counter{font:700 39px Mono;color:#b7e9cc;letter-spacing:2px;text-transform:uppercase}
+#step{top:421px}#counter{top:1190px}
+#formula,#operation,#answer{font:700 74px Bricolage;overflow-wrap:anywhere;line-height:1.08;transform:translateY(-50%)}
+#formula{top:715px}#operation{top:900px;color:#afddca}#answer{top:1100px;color:var(--acento)}
+#detail{top:1255px;font:700 49px Figtree;color:#ffe2cb}
+#subs .subs{font-size:68px}
+</style></head>
+<body><div id="lienzo"><div class="rejilla"></div>
+<svg id="mundo-svg" viewBox="0 0 1080 1920">
+<defs>
+ <linearGradient id="rock" x2=".9" y2="1"><stop stop-color="#c39570"/><stop offset="1" stop-color="#543a39"/></linearGradient>
+ <radialGradient id="ball" cx=".27" cy=".24" r=".8"><stop stop-color="#fff"/><stop offset=".62" stop-color="#fff2d6"/><stop offset="1" stop-color="#b3997c"/></radialGradient>
+ <linearGradient id="plate" x2=".7" y2="1"><stop stop-color="#234a40"/><stop offset="1" stop-color="#112e29"/></linearGradient>
+</defs>
+<g id="cam">
+<g id="motion">
+ <path d="M0 995L206 800 338 905 602 711 845 882 1080 698V1170H0Z" fill="#41675a" opacity=".4"/>
+ <path d="M0 1080L280 916 398 1002 624 873 832 973 1080 858V1170H0Z" fill="#345247"/>
+ <path d="M0 585H180L210 614 186 755 154 767 163 932 143 1010 169 1170H0Z" fill="url(#rock)"/>
+ <path d="M0 610L172 630 142 749 108 784 115 925 57 1036 0 1046M176 799L143 823 150 942 168 930" fill="#664443" opacity=".66"/>
+ <path d="M0 575H185L203 596H0Z" fill="#adc679"/>
+ <path d="M0 575H182" stroke="#d4e295" stroke-width="8"/>
+ <g fill="none" stroke-width="5" stroke-linecap="round">
+  <path d="M204 540H872V1100" stroke="#e8faf3" stroke-opacity=".5" stroke-dasharray="9 18"/>
+  <path d="M204 540Q538 540 872 1100" stroke="#ff8a5b" stroke-opacity=".28"/>
+  <path id="trace" stroke="#ff8a5b" stroke-width="9"/>
+  <path id="travel" stroke="#7fd7ff"/><path id="fall" stroke="#ffba81"/>
+ </g>
+ <text x="533" y="492" fill="#9ee3ff" text-anchor="middle" font-family="Mono" font-size="46" id="dx"></text>
+ <text x="938" y="814" text-anchor="middle" transform="rotate(-90 938 814)" fill="#ffdfbd" font-family="Mono" font-size="44" id="dy"></text>
+ <g id="sphere">
+   <circle r="35" fill="url(#ball)" stroke="#fdf9e4" stroke-width="2"/>
+   <path d="M-23 -26Q2 0 -23 26M23 -26Q-2 0 23 26" stroke="#cb3838" stroke-width="5" stroke-dasharray="4 3" fill="none"/>
+ </g>
+</g>
+<g id="board">
+ <rect x="47" y="577" width="963" height="626" rx="54" fill="url(#plate)" stroke="#537265" stroke-width="3"/>
+ <path id="rule" d="M124 995H918" stroke="#92cbae" stroke-width="4"/>
+ <g id="dots" fill="#70b699"></g>
+</g>
+</g></svg>
+<div id="title" class="titular"></div>
+<div id="step"></div><div id="formula"></div><div id="operation"></div><div id="answer"></div>
+<div id="counter"></div><div id="detail"></div><div id="subs"></div><div id="bar" class="progreso"></div></div>
+<script>
+/*__NUMS__*/
+X.listo(() => {
+  const $ = id => document.getElementById(id);
+  const times = N.anchors.map(word => X.debe(X.en(word),word));
+  const subs = X.subtitulos($('subs'), {max: 2, y:1470, claves:['avance','gravedad','resultado','operación','comprueba','caída']});
+  const fmt = v => String(Number(v.toFixed(3))).replace('.',',');
+  const title = N.title.split(' ');
+  const accent = document.createElement('em');
+  accent.textContent = title.pop();
+  $('title').append(title.join(' ') + ' ',accent);
+  $('motion').style.display = N.motion ? '' : 'none';
+  $('board').style.display = N.motion ? 'none' : '';
+  const stops = [0,...times];
+  stops.forEach((t,i)=>X.sonido(t,i%2?'pop':'whoosh',.55));
+  const cam = stops.map((t,i)=>({t,x:540,y:960,z:i%2?1.015:1}));
+  const dots = N.frames.map((_,i)=>{
+    const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.setAttribute('cy','1260'); dot.setAttribute('cx',528+(i-(N.frames.length-1)/2)*Math.min(52,780/N.frames.length));
+    $('dots').append(dot);return dot;
+  });
+  function fit(id,text){
+    const el=$(id);
+    if(el.textContent!==text){
+      el.textContent=text;
+      let px=76; el.style.fontSize=px+'px';
+      while(px>20 && (el.scrollHeight>160 || el.scrollWidth>878)){px-=3;el.style.fontSize=px+'px';}
+    }
+  }
+  return t=>{
+    $('bar').style.width = 100*t/X.dur+'%';
+    $('title').style.transform='scale('+(1+.025*Math.sin(t*.8)-.07*Math.exp(-t*5))+')';
+    X.camara($('cam'),t,cam);
+    if(N.motion){
+      const u = t<times[0] ? .16*X.seg(t,0,times[0]) : .16+.84*X.seg(t,times[0],times[4]);
+      const x=204+668*u,y=540+560*u*u;
+      $('sphere').setAttribute('transform','translate('+x+' '+y+') rotate('+360*u+')');
+      $('trace').setAttribute('d','M204 540 Q'+(204+334*u)+' 540 '+x+' '+y);
+      $('travel').setAttribute('d',t<times[0]?'':'M204 540H'+x);
+      $('fall').setAttribute('d',t<times[2]?'':'M'+x+' 540V'+y);
+      const seconds=N.duration*u;
+      $('dx').textContent=fmt(N.inputs.speed*seconds)+' m';
+      $('dy').textContent=fmt(N.inputs.gravity*seconds**2/2)+' m';
+      $('counter').textContent='t = '+fmt(seconds)+' s';
+      $('detail').textContent=t<times[2]?'x = vₓ · t':t<times[4]?'d = g · t² / 2':
+        N.inputs.time?'Avance y descenso':'Rapidez · '+N.frames.at(-1).answer;
+    }else{
+      const progress=X.seg(t,times[0],times[3]);
+      const i=N.concept ? Math.max(0,times.findLastIndex(s=>t>=s)) :
+        Math.min(N.frames.length-1,Math.floor(progress*N.frames.length)), f=N.frames[i];
+      $('step').textContent=f.title;
+      fit('formula',f.formula);fit('operation',f.operation);fit('answer',f.answer);
+      const enter= i===0 ? 0 : N.concept ? times[i] : times[0]+(times[3]-times[0])*i/N.frames.length;
+      $('answer').style.opacity=.4+.6*X.seg(t,enter,enter+.4);
+      $('operation').style.transform='translateY(-50%) scale('+(1+.018*Math.sin(t*2))+')';
+      X.traza($('rule'),t,enter,.65);
+      dots.forEach((dot,j)=>{dot.setAttribute('r',i===j?13:7);dot.setAttribute('fill',i===j?'#ff8a5b':'#70b699');});
+      $('counter').textContent='';
+    }
+    subs.dibuja(t);
+  };
+});
+</script></body></html>

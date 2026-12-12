@@ -41,7 +41,7 @@ def scene_plan(solution):
     ]
 
 
-def build_job(out: Path, problem_text: str, solution: dict, script: dict, template: Path, *, production=None) -> dict:
+def build_job(out: Path, problem_text: str, solution: dict, script: dict, template: Path, *, production=None, visual=None) -> dict:
     out = Path(out)
     (out / "voz").mkdir(parents=True, exist_ok=True)
     (out / "resultados").mkdir(exist_ok=True)
@@ -50,19 +50,21 @@ def build_job(out: Path, problem_text: str, solution: dict, script: dict, templa
     (out / "voz.txt").write_text(script["text"], "utf-8")
     (out / "estilo.json").write_text(json.dumps(STYLE, indent=2), "utf-8")
     (out / "script.json").write_text(json.dumps({k: v for k, v in script.items() if k != "text"}, ensure_ascii=False, indent=2), "utf-8")
-    (out / "fuentes.md").write_text(
-        "# Fuentes\n\nTodos los datos numéricos se calculan con las ecuaciones del movimiento uniformemente acelerado "
-        "(tiro parabólico sin rozamiento, g constante). Ver `solution.json` (pasos y fórmulas). "
-        "No hay datos externos que citar.\n", "utf-8")
+    sources = ("Texto conceptual generado con IA. Sin verificación matemática."
+               if visual and visual.get("concept") else
+               "Datos del enunciado en problem.json. Cálculos y fórmulas de Python en solution.json. "
+               "Las hipótesis y comprobaciones del proyecto web están en intelligence.json.")
+    (out / "fuentes.md").write_text("# Fuentes\n\n" + sources + "\n", "utf-8")
     plan = SHOT_PLAN
     if production is not None:
         (out / "intelligence.json").write_text(json.dumps(production, ensure_ascii=False, indent=2, allow_nan=False), "utf-8")
         plan = [(shot["anchor"], shot["description"] + " (" + ", ".join(
-            f"{name}={value:.6g}" for name, value in shot["variables"].items()
+            f"{name}={value}" for name, value in shot["variables"].items()
         ) + ")") for shot in production["scene_plan"]]
     (out / "plan-de-planos.md").write_text("# Plan de planos\n\n" + "\n".join(f"- **{a}** → {v}" for a, v in plan) + "\n", "utf-8")
     html = Path(template).read_text("utf-8")
-    html = html.replace("/*__NUMS__*/", "const N = " + json.dumps(_scene_numbers(solution)) + ";")
+    payload = visual if visual is not None else _scene_numbers(solution)
+    html = html.replace("/*__NUMS__*/", "const N = " + json.dumps(payload).replace("<", "\\u003c") + ";")
     (out / "escena.html").write_text(html, "utf-8")
     job = {"schema": 1, "status": "ready_for_voice", "engine_input_files": sorted(p.name for p in out.iterdir()),
            "anchors": script.get("anchors", ANCHORS), "next": "voz (ElevenLabs o prueba) -> render.mjs comprobar -> hoja -> video"}

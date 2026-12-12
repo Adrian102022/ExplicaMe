@@ -502,6 +502,11 @@ video { display: block; width: 100%; max-height: 72vh; border-radius: var(--radi
 .measurements dt i { margin-left: 6px; color: var(--ink-blue); font: italic 400 1.05rem var(--serif); }
 .measurements dd { font: 500 clamp(1.6rem, 4.6vw, 2.3rem)/1.1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .measurements .unit { margin-left: 6px; color: var(--ink-2); font-size: .5em; font-weight: 400; letter-spacing: 0; }
+.measurements dd, .data-table td, .equation-value, .chip, #project-heading { overflow-wrap: anywhere; }
+#tool-catalog, #studio-info { margin-block: var(--s3); }
+#tool-list, #studio-report { padding-block: var(--s3); }
+#studio-report .button { justify-self: start; white-space: normal; }
+#tool-list .examples { gap: var(--s2) var(--s3); }
 .table-wrap { overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .data-table th, .data-table td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: baseline; }

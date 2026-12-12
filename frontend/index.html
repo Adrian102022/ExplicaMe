@@ -40,7 +40,7 @@
       <section class="hero" aria-labelledby="create-heading">
         <h1 id="create-heading" tabindex="-1">De una pregunta a todo un mundo por aprender.</h1>
         <div class="hero-aside">
-          <p class="lede">Describe un problema de física y ExplicaMe prepara una experiencia educativa completa: una lección en video, la solución verificada paso a paso y una explicación pensada para tu público.</p>
+          <p class="lede">Escribe un problema de física o matemáticas. Explora la solución paso a paso, practica con nuevos ejercicios y prepara una lección en video para tu público.</p>
           <button type="button" class="button primary hero-cta" id="start-brief">Empezar con un problema<svg aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></button>
         </div>
       </section>
@@ -109,25 +109,31 @@
       <section class="brief" id="brief" aria-labelledby="brief-heading">
         <div class="brief-head">
           <h2 id="brief-heading">¿Qué quieres explicar hoy?</h2>
-          <p id="prompt-help">Por ahora resuelvo problemas de tiro parabólico. Matemáticas y otros temas de física llegarán después.</p>
+          <p id="prompt-help">Escribe un problema de matemáticas o física. Incluye las unidades y lo que quieres calcular.</p>
         </div>
 
         <form id="create-form" class="brief-desk" enctype="multipart/form-data">
           <div class="brief-main">
             <div class="problem-sheet">
               <label class="sheet-label" for="prompt">Enunciado del problema</label>
-              <textarea id="prompt" name="prompt" required minlength="10" maxlength="4000" rows="6" autocomplete="off"
+              <textarea id="prompt" name="prompt" required minlength="3" maxlength="4000" rows="6" autocomplete="off"
                 aria-describedby="prompt-help create-error" placeholder="Escribe o pega el problema tal como aparece en tu libro o examen…"></textarea>
               <div class="sheet-foot">
                 <div class="examples">
                   <span id="examples-label">Usar un ejemplo:</span>
                   <button type="button" class="example" data-example="ball">El tiro de una pelota</button>
                   <button type="button" class="example" data-example="height">Una piedra desde una altura</button>
+                  <button type="button" class="example" data-example="horizontal">Béisbol</button>
+                  <button type="button" class="example" data-example="algebra">Álgebra</button>
                 </div>
                 <output id="counter" aria-hidden="true" hidden></output>
               </div>
             </div>
 
+            <details class="disclosure" id="tool-catalog">
+              <summary>Ver problemas disponibles <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
+              <div id="tool-list" class="study-block"></div>
+            </details>
             <div class="references">
               <p class="block-label" id="references-label">Material de referencia <span>(opcional)</span></p>
               <div class="reference-actions" role="group" aria-labelledby="references-label">
@@ -185,6 +191,15 @@
                   <legend>Materia</legend>
                   <label><input type="radio" name="subject" value="auto" checked><span>Detectar</span></label>
                   <label><input type="radio" name="subject" value="physics"><span>Física</span></label>
+                  <label><input type="radio" name="subject" value="math"><span>Matemáticas</span></label>
+                </fieldset>
+                <fieldset class="segmented">
+                  <legend>Nivel escolar</legend>
+                  <label><input type="radio" name="level" value="auto" checked><span>Según el público</span></label>
+                  <label><input type="radio" name="level" value="primary"><span>Primaria</span></label>
+                  <label><input type="radio" name="level" value="secondary"><span>Secundaria</span></label>
+                  <label><input type="radio" name="level" value="high"><span>Preparatoria</span></label>
+                  <label><input type="radio" name="level" value="university"><span>Universidad</span></label>
                 </fieldset>
                 <fieldset class="segmented review-choice">
                   <legend>Revisión</legend>
@@ -207,8 +222,8 @@
         <h2 id="method-heading">Cómo se prepara tu explicación</h2>
         <ol class="method-steps">
           <li><span class="actor">Intérprete</span><h3>Interpreta el enunciado</h3><p>Identifica las magnitudes, sus unidades y lo que se pide. Si falta un dato, te lo pregunta.</p></li>
-          <li><span class="actor">Python</span><h3>Calcula con un modelo físico</h3><p>Resuelve con ecuaciones deterministas. Ningún número sale de un modelo de lenguaje.</p></li>
-          <li><span class="actor">Verificador</span><h3>Comprueba por separado</h3><p>Revisa unidades, rangos, energía y la trayectoria antes de enseñar el resultado.</p></li>
+          <li><span class="actor">Python</span><h3>Elige el método de cálculo</h3><p>Resuelve la operación o aplica las ecuaciones del fenómeno físico.</p></li>
+          <li><span class="actor">Verificador</span><h3>Comprueba el resultado</h3><p>Revisa los datos y contrasta la solución con otra operación o identidad.</p></li>
           <li><span class="actor">ExplicaMe</span><h3>Enseña y produce</h3><p>Prepara la guía de estudio, escribe el guion y produce el video con narración.</p></li>
         </ol>
       </section>
@@ -310,6 +325,10 @@
             <p class="pane-sub" id="script-audience"></p>
             <div id="narration-slot"></div>
             <p id="script-text" class="script-text"></p>
+            <details class="disclosure" id="studio-info" hidden>
+              <summary>Estudio de contenido <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
+              <div id="studio-report" class="study-block"></div>
+            </details>
           </section>
 
           <section class="pane" id="pane-resumen" data-pane="resumen" aria-labelledby="summary-heading" hidden>

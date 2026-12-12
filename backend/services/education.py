@@ -6,6 +6,8 @@ from backend.schemas.education import (
 )
 from backend.services.intelligence import QUESTIONS, solve_verified
 from backend.services.pedagogy import write_lesson
+from backend.services.lesson_validation import CARD_TOPICS
+from explicame.script import teaching_script
 from explicame.solver import ProjectileProblem
 from explicame.verification import require
 
@@ -110,9 +112,12 @@ def quiz(spec, solution, lesson):
     return items
 
 
-def build_package(spec, solution, report, audience):
+def build_package(spec, solution, report, audience, problem):
     require(report["status"] == "verified", "Solución sin verificar")
-    lesson, provider = write_lesson(spec, audience)
+    normalized_fields = []
+    lesson, provider, model = write_lesson(spec, audience, solution["steps"], problem,
+                                           normalized_fields=normalized_fields)
+    script = teaching_script(solution, audience, lesson.narration if provider == "openrouter" else None)
     main = worked(solution, spec.unknowns, lesson.notes)
     theory = Theory(
         overview=lesson.overview,
@@ -126,9 +131,10 @@ def build_package(spec, solution, report, audience):
         assumptions=spec.assumptions,
     )
     cards = [Flashcard(question=front, answer=getattr(lesson.notes, key))
-             for front, key in zip(lesson.cards, ("vx", "vy0", "t_apex", "t_flight", "range"), strict=True)]
+             for front, key in zip(lesson.cards, CARD_TOPICS, strict=True)]
     return EducationalPackage(
-        audience=audience, provider=provider, solution=main, theory=theory,
+        audience=audience, provider=provider, educator_model=model, solution=main, theory=theory,
+        summary=lesson.summary, normalized_fields=normalized_fields,
         input_units={key: unit for key, (_, unit) in QUESTIONS.items()},
         exercises=practice(spec, lesson), quiz=quiz(spec, main, lesson), flashcards=cards,
-    )
+    ), script

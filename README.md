@@ -1,6 +1,6 @@
 # ExplicaMe
 
-ExplicaMe prepara explicaciones visuales de tiro parabólico. Escribe un problema con la velocidad inicial y el ángulo de lanzamiento, revisa el guion y escucha la narración. Después puedes producir, reproducir y descargar el video de ensayo.
+ExplicaMe prepara lecciones de matemáticas y física. Elige un nivel desde primaria hasta universidad, escribe tu pregunta y revisa los pasos, la práctica y el guion. Después de escuchar la narración puedes producir, reproducir y descargar el video de ensayo.
 
 ## Iniciar en Windows 11
 
@@ -28,9 +28,81 @@ La app usa el solver, el guion, la plantilla de escena, la voz de ensayo y el re
 
 Los archivos adjuntos quedan asociados al proyecto como referencia. El guion se adapta al público y la plantilla actual usa una demostración visual. La voz de Windows se usa para revisar el resultado. Para publicar un video, el flujo manual permite aprobar el guion e importar una narración con marcas de tiempo de ElevenLabs. Consulta [el flujo de voz y render del motor](docs/ENGINE-INTEGRATION.md).
 
-## Intérprete de la Fase 2
+## Coordinador de la Fase 6
 
-ExplicaMe funciona con un intérprete local cuando faltan ambas variables de OpenRouter. Para activar el intérprete remoto, copia `.env.example` a `.env`, configura `OPENROUTER_API_KEY` y `OPENROUTER_MODEL` con un modelo que admita salidas estructuradas y reinicia `start.ps1`. Con `EXPLICAME_INTERPRETER=local` puedes usar solo el intérprete local. Cada interpretación remota envía el enunciado a OpenRouter. Python calcula y verifica los resultados. [Configuración, arquitectura y evidencia](docs/PHASE-2-INTELLIGENCE.md)
+En **Ver problemas disponibles** encontrarás los ejemplos del registro de herramientas. La web consulta `GET /api/projects/capabilities` sin enviar datos a OpenRouter. El selector de nivel adapta el texto y conserva las unidades y el cálculo.
+
+| Área | Qué se puede resolver |
+|---|---|
+| Matemáticas | Aritmética con fracciones, porcentajes de una cantidad, ecuaciones lineales en x, derivadas e integrales indefinidas de polinomios |
+| Física | Tiro parabólico, salida horizontal en un instante o hasta el impacto, distancia con rapidez constante, fuerza neta, energía cinética y voltaje |
+| Preguntas conceptuales | Con ambos agentes en `openrouter`, preguntas de física o matemáticas sin cálculo. Por ejemplo, «¿Por qué se conserva la energía?» |
+
+Prueba «Una pelota sale horizontalmente a 9 m/s desde un barranco. ¿Cuánto avanza y desciende a los 1.5 s?». Con gravedad de 9.8 m/s² avanza 13.5 m y desciende 11.025 m si sigue en el aire. Para hallar el instante del impacto sí se necesita la altura. Para álgebra prueba «Resuelve 3x + 7 = 22».
+
+El coordinador de `backend/academy/coordinator.py` recupera el plan guardado o selecciona una herramienta. El tiro parabólico conserva su intérprete especializado. Las demás herramientas se registran en `maths.py` y `physics.py`. Cada una declara sus entradas, supuestos, resultados, cálculo, comprobaciones y variantes. El texto de un usuario o modelo nunca se ejecuta como código. Las operaciones simbólicas se limitan a expresiones cortas, potencias enteras de cero a diez y grado máximo doce.
+
+Python valida las citas, hace el cálculo y comprueba los resultados y las claves de práctica. Una pregunta fuera del catálogo puede requerir otra herramienta. Las lecciones conceptuales usan un esquema aparte y se etiquetan como contenido de IA sin verificación matemática. La validación de su estructura no certifica los hechos ni las respuestas de teoría. El historial conserva los distintos formatos de proyecto en el mismo campo de SQLite.
+
+Con ambos agentes remotos y `OPENROUTER_RETRY=0`, un problema admitido y completo requiere dos solicitudes. La planificación admite hasta 500 tokens de salida. La redacción admite hasta 1000 en los nuevos cálculos, 3000 en preguntas conceptuales y 4096 en tiro parabólico. Si falla la redacción de un cálculo y se usa la guía local, el proyecto registra `local_fallback`. Las preguntas conceptuales requieren ambos agentes remotos y se detienen si el contenido falla la validación.
+
+### Estudio de contenido
+
+Abre **Explicación → Estudio de contenido** para consultar la apertura, el ritmo y las escenas o guardar el guion. La web aplica reglas de redacción basadas en Humanizer y registra los campos corregidos en las lecciones de IA. Humanizer es una guía editorial. Content Studio Pro aporta los módulos locales de ritmo y revisión de estilo. Si faltan, se muestra la estimación local. El motor videos-explicativos-claude anima las escenas y las sincroniza con la voz. Las aprobaciones de guion y audio se mantienen.
+
+Las rutas predeterminadas son `~/.agents/skills/humanizer`, `~/.agents/skills/content-studio-pro` y `~/.codex/skills/videos-explicativos-claude`. Para usar otras ubicaciones consulta `.env.example`. La integración editorial está en `backend/academy/studio.py`. Puedes ejecutar las pruebas aisladas con `.\.venv\Scripts\python.exe -m unittest tests.test_academy`.
+
+## Flujo de tiro parabólico de la Fase 5
+
+Un proyecto nuevo con los datos completos requiere dos solicitudes si ambos agentes son remotos. El intérprete selecciona el solver. El redactor recibe el enunciado original, las hipótesis y los resultados verificados. Escribe el resumen, la teoría, las notas de solución, situaciones de práctica, preguntas y frases para la narración. Python intercala esas frases con las cifras verificadas, conserva las señales de escena y guarda el guion en el proyecto y en `engine/voz.txt`. Revisa el guion antes de generar la voz y el video. Estas etapas no consumen solicitudes de OpenRouter.
+
+Para limitar una prueba autorizada, usa `OPENROUTER_RETRY=0` y `OPENROUTER_REASONING=off`. Esto desactiva los reintentos, el cambio de modelo y el razonamiento adicional. Si falla la interpretación, no se llama al redactor. Comprueba que el paquete indique `provider=openrouter` y revisa los modelos registrados para distinguir el resultado remoto de la guía local.
+
+Prueba completa sin créditos en Windows con las dependencias de video instaladas. Usa SQLite temporal, simula ambas respuestas y genera los dos formatos con voz local.
+
+```powershell
+$env:EXPLICAME_TEST_RENDER = '1'
+try {
+    .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_education.py -k test_two_agent_pipeline
+} finally {
+    Remove-Item Env:EXPLICAME_TEST_RENDER
+}
+```
+
+### Normalización automática y prueba con la respuesta guardada
+
+El redactor valida el JSON completo antes de acortar las frases. ExplicaMe conserva las frases de narración compatibles con las señales del video y usa textos locales para los campos que no encajan con la física, la altura de salida o las claves de estudio. Después valida el material completo. La normalización no llama al modelo. El paquete guarda los campos modificados en `normalized_fields` y la vista **Verificación** muestra las secciones ajustadas. Los proyectos anteriores sin esa lista siguen siendo legibles.
+
+Si el borrador contiene resultados numéricos, marcado, campos inesperados o no supera la validación final, la guía local queda identificada como `local_fallback`. Las comprobaciones lingüísticas cubren errores conocidos y no certifican cada afirmación posible. Los resultados y las claves numéricas proceden de Python.
+
+La prueba siguiente usa el contenido original de Qwen4 para el lanzamiento a 23 m/s y 37° guardado en `tests/fixtures/qwen4_projectile_23_37.json`. El intérprete es local y el transporte HTTPS está simulado. La prueba comprueba el paquete y su persistencia en SQLite temporal. Con `EXPLICAME_TEST_RENDER=1` también ejecuta la voz de Windows y el renderizador, compara las palabras de la línea de tiempo de SAPI con el guion y decodifica el MP4 descargado.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_education.py -k test_recorded_qwen_lesson_pipeline
+```
+
+## Configuración de OpenRouter
+
+Ambos agentes arrancan en modo local por defecto. Si todavía no existe `.env`, copia `.env.example` a `.env` en la raíz del proyecto. El modelo principal es `qwen/qwen4-35b-a3b`. El respaldo se configura con `OPENROUTER_FALLBACK_MODEL=openai/gpt-4.1-mini`. Un valor vacío desactiva el respaldo. Puedes cambiar `OPENROUTER_MODEL` a otro identificador con [salidas estructuradas](https://openrouter.ai/docs/guides/features/structured-outputs). La disponibilidad se confirma con una llamada real.
+
+En PowerShell 7, desde la carpeta del proyecto, introduce la clave en la terminal privada del backend. El texto queda oculto mientras escribes. La comprobación solo valida la configuración local.
+
+```powershell
+$env:OPENROUTER_API_KEY = Read-Host 'Clave de OpenRouter' -MaskInput
+.\.venv\Scripts\python.exe -m backend.services.openrouter
+```
+
+Mantén ambos agentes en `local` hasta autorizar el gasto. Para activar el flujo remoto completo, configura `EXPLICAME_INTERPRETER=openrouter` y `EXPLICAME_EDUCATOR=openrouter` en `.env` e inicia `.\start.ps1` en esa misma terminal. El intérprete admite también el modo anterior `auto`, que activa el servicio si tiene clave y modelo. Para quitar la clave de la sesión al terminar, usa `Remove-Item Env:OPENROUTER_API_KEY`.
+
+Para el tiro parabólico el intérprete elige `solve_projectile` o `none`. Las demás rutas usan el catálogo de la Fase 6. Python comprueba citas, unidades y herramienta, calcula y verifica los resultados. El redactor recibe el público, objeto, incógnitas, magnitudes y resultados verificados con sus unidades. Los adjuntos quedan en el equipo. Python incorpora los números al material, las claves y el guion. Los proyectos ya preparados se consultan desde SQLite.
+
+Qwen y GPT usan JSON Schema para interpretar y redactar. Con `OPENROUTER_QWEN_EXTRACTION=json_schema` (predeterminado), Qwen devuelve `solve_projectile` o `none` en el campo `tool` sin llamar a funciones. Para probar el formato anterior con la función `select_solver`, configura `OPENROUTER_QWEN_EXTRACTION=tools`. Python valida la selección y calcula todos los valores. Los campos `problem_spec.interpreter_model` y `educational_package.educator_model` guardan el identificador recibido en cada etapa. El contenido local carece de modelo remoto.
+
+El redactor Qwen usa `OPENROUTER_REASONING=low` (también admite medium, high y off). Con reintentos activos, si recibe 400, 404 o 422, prueba una vez sin razonamiento. Se permite un intento adicional con el respaldo por incompatibilidad o por 429, 502 o 503, respetando esperas de hasta dos segundos. Sin respaldo solo se reintentan los errores transitorios. Los límites de salida por solicitud son 500 tokens para interpretación y 4096 para redacción, incluido el razonamiento. Los tiempos de espera por operación son 18 y 90 segundos, respectivamente.
+
+Solo después de autorizar el consumo, `.\.venv\Scripts\python.exe -m backend.check_openrouter` envía una petición de JSON a Qwen sin respaldo ni reintentos y muestra modelo, validez, latencia y métricas disponibles. Esta prueba no ejecuta el flujo educativo.
+
+Si falla el intérprete remoto, el proyecto muestra el error. Si falla el redactor, el proyecto indica que usó la guía local (`local_fallback`). Consulta **Verificación** para ver el origen de cada etapa. Los filtros de formato y contenido no garantizan la exactitud conceptual de toda la prosa.
 
 ## Paquete educativo de la Fase 3
 

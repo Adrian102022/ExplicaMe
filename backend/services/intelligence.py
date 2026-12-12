@@ -87,8 +87,10 @@ def extract_local(text):
              "t_apex": r"tiempo (?:hasta|en llegar a) (?:la altura máxima|el punto más alto)",
              "impact_speed": r"(?:rapidez|velocidad) (?:de impacto|al (?:aterrizar|impactar))",
              "impact_angle_deg": r"ángulo (?:de impacto|al (?:aterrizar|impactar))"}
+    supported = projectile and not incompatible
     return Extraction(
-        phenomenon="projectile" if projectile and not incompatible else "unsupported",
+        phenomenon="projectile" if supported else "unsupported",
+        tool="solve_projectile" if supported else "none",
         speed=speed, angle=angle, height=height, gravity=gravity,
         elevated=bool(re.search(r"desde (?:una |la |un |el )?(?:altura|torre|azotea|terraza|acantilado|edificio|plataforma)\b", text, re.I)),
         custom_gravity=bool(re.search(r"\ben (?:la luna|mercurio|venus|marte|júpiter|saturno|urano|neptuno|otro planeta)\b", text, re.I)),
@@ -119,10 +121,20 @@ def interpret(prompt):
         raise openrouter.InterpretationError("Para esta explicación, indica un ángulo de lanzamiento por encima de la horizontal.")
     config = openrouter.configuration()
     interpreter = "openrouter" if config else "local"
-    extraction = openrouter.request_extraction(text, *config) if config else extract_local(text)
+    metadata = {}
+    extraction = openrouter.request_extraction(text, *config, metadata=metadata) if config else extract_local(text)
     if extraction.phenomenon != "projectile":
         raise openrouter.InterpretationError("Por ahora puedo explicar el tiro parabólico sin resistencia del aire.")
     fields = {field: checked_quote(field, getattr(extraction, field), text, interpreter) for field in QUESTIONS}
+    if config:
+        # Do not silently assume ground level or Earth gravity if the model missed contrary evidence.
+        evidence = extract_local(text)
+        if ((fields["height"] is None and not extraction.elevated and (evidence.height or evidence.elevated))
+                or (fields["gravity"] is None and not extraction.custom_gravity
+                    and (evidence.gravity or evidence.custom_gravity))):
+            raise openrouter.InterpretationError(
+                "OpenRouter omitió información sobre la altura inicial o la gravedad. Revisa el enunciado."
+            )
     if fields["gravity"] is None:
         # Preserve the local convention "g = 9,8" from existing projects.
         gravity = re.search(fr"\bg\s*=\s*({NUMBER})(?![\w.,])(?:\s*[,.;!?]|\s*$)", text, re.I)
@@ -138,7 +150,8 @@ def interpret(prompt):
         assumptions.append("El lanzamiento comienza a nivel del suelo.")
     if fields["gravity"] and fields["gravity"].source == "supuesto":
         assumptions.append("Se utiliza gravedad terrestre de 9.8 m/s².")
-    return ProblemSpec(interpreter=interpreter, **fields, object_name=extraction.object_name,
+    return ProblemSpec(interpreter=interpreter, interpreter_model=metadata.get("model"),
+                       tool=extraction.tool, **fields, object_name=extraction.object_name,
                        unknowns=list(dict.fromkeys(extraction.unknowns or DEFAULT_UNKNOWNS)), assumptions=assumptions)
 
 
@@ -166,7 +179,7 @@ def calculate(spec):
             raise ValueError("Una magnitud tiene unidades incompatibles.")
         check_value(field, given.value)
     # Explicit dispatch keeps provider output away from import names or executable identifiers.
-    if spec.phenomenon != "projectile":
+    if spec.phenomenon != "projectile" or spec.tool != "solve_projectile":
         raise ValueError("El fenómeno no tiene un solver permitido.")
     problem = ProjectileProblem(spec.speed.value, spec.angle.value, spec.height.value, spec.gravity.value, spec.object_name)
     return solve_verified(problem)

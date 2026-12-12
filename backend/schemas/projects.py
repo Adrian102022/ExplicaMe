@@ -3,6 +3,8 @@ from enum import StrEnum
 from pydantic import BaseModel, Field, field_validator
 
 from backend.schemas.education import EducationalPackage
+from backend.academy.contracts import StudyPackage
+from backend.academy.concepts import ConceptPackage
 from backend.schemas.intelligence import Clarification
 
 
@@ -13,14 +15,15 @@ class Action(StrEnum):
 
 
 class Settings(BaseModel):
-    subject: str = Field(default="auto", pattern=r"^(auto|physics)$")
+    subject: str = Field(default="auto", pattern=r"^(auto|physics|math)$")
+    level: str = Field(default="auto", pattern=r"^(auto|primary|secondary|high|university)$")
     audience: str = Field(default="students", pattern=r"^(students|general|advanced)$")
     format: str = Field(default="vertical", pattern=r"^(vertical|landscape)$")
     style: str = Field(default="visual", pattern=r"^(visual|steps|conceptual)$")
 
 
 class ProjectInput(Settings):
-    prompt: str = Field(min_length=10, max_length=4000)
+    prompt: str = Field(min_length=3, max_length=4000)
 
     @field_validator("prompt", mode="before")
     @classmethod
@@ -59,4 +62,4 @@ class Project(ProjectSummary):
     prompt: str
     attachments: list[dict]
     explanation: dict | None
-    educational_package: EducationalPackage | None
+    educational_package: EducationalPackage | StudyPackage | ConceptPackage | None

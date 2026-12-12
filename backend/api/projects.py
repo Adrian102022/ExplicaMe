@@ -6,15 +6,21 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
-from backend.schemas.intelligence import ClarificationReply, ProblemSpec
+from backend.schemas.intelligence import ClarificationReply
 from backend.schemas.projects import Action, GenerateRequest, Project, ProjectInput, ProjectStatus, ProjectSummary
-from backend.services.intelligence import apply_reply
+from backend.academy.coordinator import apply_reply, catalog, concepts_enabled, restore, LEVELS
+from backend.academy.studio import skill_status
 from backend.services.openrouter import InterpretationError
 from backend.services.store import present
 from backend.services.uploads import save_attachments
 from backend.services.workflow import process
 
 router = APIRouter(prefix="/api/projects")
+
+
+@router.get("/capabilities")
+def capabilities():
+    return {"tools": catalog(), "levels": LEVELS, "skills": skill_status(), "concepts": concepts_enabled()}
 
 
 def create(store, data, videos, materials):
@@ -39,14 +45,14 @@ async def create_project(request: Request):
         if request.headers.get("content-type", "").startswith("application/json"):
             data = ProjectInput.model_validate_json(await request.body())
             return await run_in_threadpool(create, store, data, [], [])
-        async with request.form(max_files=4, max_fields=5, max_part_size=32 * 1024) as form:
+        async with request.form(max_files=4, max_fields=len(ProjectInput.model_fields), max_part_size=32 * 1024) as form:
             data = ProjectInput.model_validate(dict(form))
             return await run_in_threadpool(
                 create, store, data, form.getlist("video"), form.getlist("materials"),
             )
     except ValidationError as exc:
         field = exc.errors()[0].get("loc")
-        message = ("Escribe un tema de entre 10 y 4,000 caracteres." if field == ("prompt",)
+        message = ("Escribe un tema de entre 3 y 4,000 caracteres." if field == ("prompt",)
                    else "Revisa las opciones del proyecto e inténtalo de nuevo.")
         raise HTTPException(422, message) from None
 
@@ -92,7 +98,7 @@ def clarify(project_id: UUID, request: Request, tasks: BackgroundTasks, reply: C
     if row["phase"] != "clarification" or not original:
         raise HTTPException(409, "El proyecto ya no está esperando esta respuesta.")
     try:
-        updated = apply_reply(ProblemSpec.model_validate_json(original), reply.field, reply.answer)
+        updated = apply_reply(restore(original), reply.field, reply.answer)
     except InterpretationError as error:
         raise HTTPException(422, str(error)) from None
     key = str(project_id)

@@ -56,12 +56,12 @@ class IntelligenceTests(unittest.TestCase):
             "OPENROUTER_MODEL": "fixture/model",
         }))
         self.response.status = status
-        self.response.read.return_value = json.dumps({"choices": [{
-            "finish_reason": finish, "message": {"content": json.dumps(payload, ensure_ascii=False)}
+        self.response.read.return_value = json.dumps({"model": "fixture/model", "choices": [{
+            "finish_reason": finish, "message": {"role": "assistant", "content": json.dumps(payload, ensure_ascii=False)}
         }]}).encode()
 
     def extraction(self, **changes):
-        return {"phenomenon": "projectile", "speed": "20 m/s", "angle": "40°", "height": None, "gravity": None,
+        return {"phenomenon": "projectile", "tool": "solve_projectile", "speed": "20 m/s", "angle": "40°", "height": None, "gravity": None,
                 "elevated": False, "custom_gravity": False, "unknowns": ["t_flight", "h_max", "range"],
                 "object_name": "pelota"} | changes
 
@@ -101,9 +101,9 @@ class IntelligenceTests(unittest.TestCase):
                 self.assertEqual(restarted.get(url).json(), project)
             self.assertEqual(len(restarted.get("/api/projects").json()), 2)
 
-    def test_remote_transport_constrains_model_and_resumes_locally_without_second_call(self):
-        self.enable_remote(self.extraction(angle=None))
+    def test_clarification_resumes_locally_even_after_switching_provider(self):
         url, project = self.start("Una pelota sale del suelo a 20 m/s. Calcula el alcance.")
+        self.enable_remote({}, status=401)
         self.assertEqual(project["phase"], "clarification")
         self.assertEqual(project["clarification"]["field"], "angle")
         self.assertIsNone(project["explanation"])
@@ -119,6 +119,12 @@ class IntelligenceTests(unittest.TestCase):
             ready = restarted.get(url).json()
         self.assertEqual(ready["explanation"]["results"], EXPECTED[0])
         self.assertEqual(ready["explanation"]["problem_spec"]["angle"]["source"], "aclaración")
+        self.transport.assert_not_called()
+
+    def test_remote_transport_constrains_model_on_rejected_request(self):
+        self.enable_remote({}, status=401)
+        _, ready = self.start(PROMPTS[0])
+        self.assertEqual(ready["status"], "failed")
         self.transport.assert_called_once_with(openrouter.HOST, timeout=openrouter.TIMEOUT_SECONDS)
         method, path, body, headers = self.transport.return_value.request.call_args.args
         payload = json.loads(body)
@@ -134,6 +140,8 @@ class IntelligenceTests(unittest.TestCase):
 
     def test_remote_rejects_invented_quotes_truncation_errors_and_timeout(self):
         scenarios = [
+            (self.extraction(tool="shell"), "stop", 200, "inválida"),
+            (self.extraction(tool="none"), "stop", 200, "inválida"),
             (self.extraction(speed="25 m/s"), "stop", 200, "localizar"),
             (self.extraction(results={"range": 300}), "stop", 200, "inválida"),
             (self.extraction(speed="40°"), "stop", 200, "incompatibles"),
@@ -154,6 +162,14 @@ class IntelligenceTests(unittest.TestCase):
         _, result = self.start(PROMPTS[0])
         self.assertIn("tardó demasiado", result["error"])
         self.assertNotIn("fixture-key", result["error"])
+
+    def test_remote_cannot_default_to_ground_or_earth_against_evidence(self):
+        self.enable_remote(self.extraction())
+        for text in ["desde una altura de 5 m", "en Marte", "con gravedad de 3.7 m/s²"]:
+            _, project = self.start(f"Una pelota se lanza a 20 m/s con 40° {text}.")
+            self.assertEqual(project["status"], "failed")
+            self.assertIn("omitió", project["error"])
+            self.assertIsNone(project["explanation"])
 
     def test_local_normalizes_units_and_asks_only_missing_required_fields(self):
         problem = interpret("Una pelota se lanza a 72 km/h con 0.7 rad desde una altura de 250 cm. Usa 980 cm/s².")

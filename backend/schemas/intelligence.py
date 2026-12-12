@@ -1,8 +1,8 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
-QuantityName = Literal["speed", "angle", "height", "gravity"]
+QuantityName = Literal["speed", "angle", "height", "gravity", "time", "mass", "acceleration", "current", "resistance"]
 Unknown = Literal["vx", "vy0", "t_apex", "h_max", "t_flight", "range", "impact_speed", "impact_angle_deg"]
 ObjectName = Literal["balón", "pelota", "piedra", "proyectil", "flecha", "bala", "cohete"]
 
@@ -12,6 +12,7 @@ class Extraction(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     phenomenon: Literal["projectile", "unsupported"]
+    tool: Literal["solve_projectile", "none"]
     speed: str | None
     angle: str | None
     height: str | None
@@ -20,6 +21,12 @@ class Extraction(BaseModel):
     custom_gravity: bool
     unknowns: list[Unknown]
     object_name: ObjectName
+
+    @model_validator(mode="after")
+    def coherent_selection(self):
+        if (self.phenomenon == "projectile") != (self.tool == "solve_projectile"):
+            raise ValueError("Herramienta incompatible con el fenómeno.")
+        return self
 
 
 class Given(BaseModel):
@@ -33,7 +40,10 @@ class Given(BaseModel):
 class ProblemSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
     phenomenon: Literal["projectile"] = "projectile"
+    # Project specifications saved before phase 4 only supported this solver.
+    tool: Literal["solve_projectile"] = "solve_projectile"
     interpreter: Literal["local", "openrouter"]
+    interpreter_model: str | None = None
     speed: Given | None = None
     angle: Given | None = None
     height: Given | None = None

@@ -8,6 +8,8 @@ from fastapi import HTTPException
 from PIL import Image
 from starlette.datastructures import UploadFile
 
+from backend.services.openrouter import media_environment
+
 VIDEO = {".mp4", ".mov"}
 IMAGES = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP"}
 DOCUMENTS = {".pdf", ".txt"}
@@ -42,7 +44,7 @@ def valid_content(path, ext):
         probe = subprocess.run(
             ["ffprobe", "-v", "error", "-protocol_whitelist", "file",
              "-f", "mov", "-select_streams", "v:0", "-show_entries", "stream=codec_type",
-             "-of", "csv=p=0", str(path)], capture_output=True, timeout=15,
+             "-of", "csv=p=0", str(path)], capture_output=True, timeout=15, env=media_environment(),
         )
         return probe.returncode == 0 and probe.stdout.strip() == b"video"
     except (ValueError, SyntaxError, OSError, Image.DecompressionBombError,

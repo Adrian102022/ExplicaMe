@@ -98,6 +98,9 @@ class EducationalPackage(Material):
     version: Literal[1] = 1
     audience: Literal["students", "general", "advanced"]
     provider: Literal["local", "local_fallback", "openrouter"]
+    educator_model: str | None = None
+    normalized_fields: list[str] = Field(default_factory=list)
+    summary: str | None = None
     solution: WorkedSolution
     theory: Theory
     input_units: dict[str, str]

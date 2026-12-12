@@ -57,7 +57,7 @@ def validated_script(text, anchors):
     }
 
 
-def teaching_script(solution, audience):
+def teaching_script(solution, audience, narration=None):
     """Locución corta. El público cambia el lenguaje, las cifras salen de Python."""
     i, r = solution["inputs"], solution["results"]
     obj = i["object_name"]
@@ -88,9 +88,13 @@ def teaching_script(solution, audience):
                    if i["h0"] == 0 else "Desde ahí cae hasta el suelo. El vuelo dura")
         apex = ("Llega arriba cuando la componente vertical se hace cero."
                 if audience == "advanced" else "Llega arriba cuando deja de subir.")
+        hook = narration.hook if narration else "¿Hasta dónde llega?"
+        split = narration.split if narration else transition
+        if narration:
+            apex = narration.apex
         return (
-            f"¿Hasta dónde llega? {context} {article} {obj} a {n(i['v0'])} metros por segundo y {n(i['angle_deg'])} grados. "
-            f"{transition} La horizontal es de {n(r['vx'])} metros por segundo y se mantiene. "
+            f"{hook} {context} {article} {obj} a {n(i['v0'])} metros por segundo y {n(i['angle_deg'])} grados. "
+            f"{split} La horizontal es de {n(r['vx'])} metros por segundo y se mantiene. "
             f"La vertical empieza en {n(r['vy0'])} metros por segundo. La gravedad la reduce. "
             f"{apex} Ahí alcanza la altura máxima de {n(r['h_max'])} metros. "
             f"{descent} {n(r['t_flight'])} segundos. "
@@ -100,4 +104,6 @@ def teaching_script(solution, audience):
     text = draft(False)
     if count_words(text) > MAX_WORDS:
         text = draft(True)
+    if narration and count_words(text) < MIN_WORDS:
+        text += " Ambas componentes describen el mismo movimiento."
     return validated_script(text, TEACHING_ANCHORS)

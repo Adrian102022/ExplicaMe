@@ -112,8 +112,20 @@ export function studyMaterials(node, icon) {
     const final = byId('final-answers');
     theory.hidden = final.hidden = !pack;
     if (!pack) return;
+    if (pack.version === 3) {
+      final.hidden = true;
+      theory.replaceChildren(node('h3', pack.topic, 'sub-title'), node('p', pack.summary, 'script-text'),
+        node('p', 'Explicación y respuestas propuestas por IA. Revísalas antes de usarlas.', 'field-help'));
+      for (const key of ['practice', 'flashcards']) {
+        const cards = key === 'practice' ? pack.exercises : pack.flashcards;
+        byId(key).replaceChildren(...cards.map(card => reveal(card.question, node('p', card.answer, 'script-text'))));
+      }
+      renderQuiz(pack.quiz);
+      return;
+    }
     final.replaceChildren(node('h3', 'Resultados solicitados', 'sub-title'), answers(pack.solution),
-      node('p', 'Se conservan los decimales durante el cálculo. Los valores que ves están redondeados.', 'field-help'));
+      node('p', pack.solution.exact ? 'Cálculo exacto con fracciones y expresiones simbólicas.' :
+        'Se conservan los decimales durante el cálculo. Los valores que ves están redondeados.', 'field-help'));
     const glossary = node('dl', '', 'provenance');
     for (const [symbol, meaning] of Object.entries(pack.theory.variables)) {
       const row = node('div');
@@ -128,8 +140,9 @@ export function studyMaterials(node, icon) {
     }
     const assumptions = node('ul', '', 'assumptions');
     assumptions.append(...pack.theory.assumptions.map((line) => node('li', line)));
-    theory.replaceChildren(node('h3', 'Por qué la trayectoria es una parábola', 'sub-title'),
+    theory.replaceChildren(node('h3', pack.topic || 'Por qué la trayectoria es una parábola', 'sub-title'),
       node('p', pack.theory.overview, 'script-text'), laws, reveal('Variables e hipótesis', glossary, assumptions));
+    if (pack.summary) theory.append(node('h3', 'En pocas palabras', 'sub-title'), node('p', pack.summary, 'script-text'));
     byId('practice').replaceChildren(...pack.exercises.map(exercise));
     byId('flashcards').replaceChildren(...pack.flashcards.map((card) =>
       reveal(card.question, node('p', card.answer, 'script-text'))));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -239,6 +239,29 @@ try {
   await motionPage.waitForFunction(() => document.querySelector('[data-figure="result"] .readout-value')?.textContent === '2.62', null, { timeout: 8000 });
   assert.equal(await motionPage.locator('[data-figure="result"] .note-range.is-shown').count(), 1);
   await motionPage.close();
+  await page.goto(url + '/#crear');
+  await page.locator('#tool-catalog summary').click();
+  await page.locator('#tool-list').getByRole('button', { name: 'Ecuación lineal' }).click();
+  await page.locator('#settings-panel').evaluate(el => { el.open = true; });
+  await page.getByRole('radio', { name: 'Secundaria' }).check();
+  await page.getByRole('radio', { name: 'Matemáticas' }).check();
+  await page.getByRole('radio', { name: 'Revisar guion y voz' }).check();
+  await page.locator('#create-button').click();
+  await page.getByRole('heading', { name: 'Revisa el guion' }).waitFor();
+  await packageNav.getByRole('link', { name: /Resumen/ }).click();
+  assert.equal(await page.locator('#measurements dd').textContent(), '5');
+  assert.equal(await page.locator('#given-rows tr').count(), 1);
+  await packageNav.getByRole('link', { name: /Solución paso a paso/ }).click();
+  assert.equal(await page.locator('.result-plate').isVisible(), false);
+  await packageNav.getByRole('link', { name: /Explicación/ }).click();
+  await page.locator('#studio-info summary').click();
+  assert.match(await page.locator('#script-audience').textContent(), /secundaria/);
+  const saving = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Guardar guion y plan de escenas' }).click();
+  const file = await saving;
+  assert.match(readFileSync(await file.path(), 'utf8'), /Plan de escenas/);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log('Catálogo, nivel, ecuación y descarga del guion comprobados.');
   assert.deepEqual(errors, []);
   console.log('Temas, contraste, navegación, interacciones y diseño adaptable verificados en 320, 375, 768, 1024 y 1440 px.');
 } finally {

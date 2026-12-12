@@ -1,0 +1,38 @@
+{
+  "overview": "La pelota sale del suelo, sube hasta su punto más alto y regresa al mismo nivel. Al partir desde la altura inicial del suelo, el trayecto de subida y bajada se simetra, así que ambos tardan lo mismo y el impacto iguala la velocidad con que salió.",
+  "summary": "La velocidad inicial se separa en un componente que se mantiene constante y otro que cambia por la gravedad. Ese componente variable determina cuánto tarda la pelota en subir y en caer. Con el tiempo total conocido, el componente constante lo transforma en distancia recorrida sobre el suelo.",
+  "narration": {
+    "hook": "¿Dónde caerá la pelota tras el lanzamiento?",
+    "split": "Descompón la velocidad inicial en sus componentes. Una queda constante, otra cambia.",
+    "apex": "Al llegar arriba la pelota deja de subir. Esa componente se anula momentáneamente. Luego empieza a caer."
+  },
+  "notes": {
+    "vx": "El componente constante sale de la velocidad inicial con el coseno del ángulo.",
+    "vy0": "El componente inicial hacia arriba sale del seno del ángulo.",
+    "t_apex": "Divide la componente inicial hacia arriba entre la aceleración de caída.",
+    "h_max": "Eleva esa componente al cuadrado, divídela entre doble aceleración.",
+    "t_flight": "Usa la raíz positiva de la fórmula cuadrática del desplazamiento.",
+    "range": "Multiplica la componente constante por el tiempo total de vuelo.",
+    "impact_speed": "Al volver al nivel inicial su rapidez iguala la de partida.",
+    "impact_angle_deg": "El ángulo de impacto iguala el inicial, opuesto hacia abajo."
+  },
+  "practice": [
+    "Un balón sale de una cancha plana y regresa al mismo piso.",
+    "Una piedra despega de un terraplén plano y cae al mismo nivel.",
+    "Una bola golpeada en el césped sube y vuelve al suelo.",
+    "Un objeto lanzado desde un patio plano regresa a ese patio.",
+    "Una canica sale de una mesa al ras del piso."
+  ],
+  "quiz": [
+    "¿Cómo cambia la componente horizontal de la velocidad si no hay aire?",
+    "¿Qué componente de la velocidad se anula en la cima del recorrido?",
+    "¿Cómo se comparan el tiempo de subida y el de bajada al salir desde una altura sobre el suelo?"
+  ],
+  "cards": [
+    "¿Con qué datos y con qué razón trigonométrica obtienes la componente constante de la velocidad?",
+    "¿Con qué datos y con qué razón trigonométrica obtienes la componente inicial hacia arriba?",
+    "¿Qué cociente te da el tiempo que tarda en alcanzarse la parte más alta?",
+    "¿Qué ecuación, con su raíz positiva, te da el tiempo total hasta el suelo?",
+    "¿Por qué esa componente constante con ese tiempo entregan la distancia recorrida?"
+  ]
+}
