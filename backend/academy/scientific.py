@@ -104,14 +104,14 @@ def normalize_math_text(raw: str) -> str:
     text = re.sub(r"√\s*([a-zA-Z0-9_.]+)", r"sqrt(\1)", text)
     # Implicit multiplication:
     # 1) digit or ')' followed by '(' or letter (except scientific notation 1e-5 / 1E+3)
-    text = re.sub(r"(?<=\d)\s*(?=[a-zA-Z](?![+-]?\d))", "*", text)
+    text = re.sub(r"(?<=\d)\s*(?=(?![eE][+-]?\d)[a-zA-Z])", "*", text)
     text = re.sub(r"(?<=\d)\s*(?=\()", "*", text)
     text = re.sub(r"\)\s*(?=\(|[a-zA-Z0-9])", ")*", text)
     # 2) known constant 'pi' followed by letter/number/paren (e.g. pi*x, 2pi(x))
     text = re.sub(r"\bpi\s*(?=[a-zA-Z0-9(])", "pi*", text)
     # 3) single-letter variable followed by '(' (e.g. x(x+1) -> x*(x+1))
     #    and single-letter variable followed by a known function (e.g. xsin(x) -> x*sin(x))
-    text = re.sub(r"\b([a-zA-Z])\s*(?=\()", lambda m: m.group(1) + "(" if m.group(1) in ("y", "f", "u") else m.group(1) + "*", text)
+    text = re.sub(r"\b([a-zA-Z])\s*(?=\()", lambda m: m.group(1) if m.group(1) in ("y", "f", "u") else m.group(1) + "*", text)
     # Handle 2e**x -> 2*e**x (the scientific lookahead above skipped 'e' before nothing, already handled; catch 2e**x)
     text = re.sub(r"(?<=\d)(?=[eE]\*\*)", "*", text)
     return text.strip()
@@ -127,6 +127,8 @@ def safe_parse(
 ) -> sp.Expr:
     """Safely parse a mathematical expression string into a SymPy expression via Python AST."""
     text = normalize_math_text(raw)
+    if not allow_ode_func:
+        text = re.sub(r"\b([yfu])(?=\()", r"\1*", text)
     if allow_ode_func:
         fn = allow_ode_func
         # Rewrite y'' -> D2(y(x)), y' -> D1(y(x)), standalone y -> y(x)
@@ -450,17 +452,24 @@ def _execute_operation(
     # 2. Solve general equation in 1 unknown
     if op.kind == "solve_equation":
         raw_eq = op.expression
-        target_sym = sp.Symbol(op.variable or "x", real=True)
-        eq_subs = {k: v for k, v in subs_map.items() if k != target_sym}
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,20}", op.variable):
+            raise InterpretationError("Indica un símbolo válido para el despeje.")
+        target_sym = sp.Symbol(op.variable, real=True)
+        if target_sym in subs_map:
+            raise InterpretationError("La incógnita ya tiene asignado un valor.")
+        eq_subs = {k: sp.Rational(str(v)) if v.is_Float and not op.output_unit else v for k,v in subs_map.items()}
         if "=" in raw_eq:
             parts = raw_eq.split("=")
             if len(parts) != 2:
                 raise InterpretationError("La ecuación debe contener una sola igualdad '='.")
-            lhs = safe_parse(parts[0]).subs(eq_subs)
-            rhs = safe_parse(parts[1]).subs(eq_subs)
-            residual_expr = lhs - rhs
+            lhs, rhs = map(safe_parse, parts)
         else:
-            residual_expr = safe_parse(raw_eq).subs(eq_subs)
+            lhs, rhs = safe_parse(raw_eq), sp.S.Zero
+        if target_sym not in lhs.free_symbols | rhs.free_symbols:
+            raise InterpretationError("La incógnita no figura en la ecuación original.")
+        residual_expr = lhs.subs(eq_subs) - rhs.subs(eq_subs)
+        if residual_expr.has(sp.nan, sp.zoo, sp.oo, -sp.oo):
+            raise InterpretationError("Los datos dejan la ecuación fuera de su dominio.")
         extra_free = sorted(s.name for s in residual_expr.free_symbols if s != target_sym)
         if extra_free:
             raise InterpretationError(f"Faltan valores conocidos para despejar {target_sym}: {', '.join(extra_free)}.")
@@ -501,11 +510,18 @@ def _execute_operation(
 
         # Independent substitution verification for every root
         for r in real_roots:
-            res_sub = residual_expr.subs(target_sym, r)
+            values = {**eq_subs, target_sym:r}
+            res_sub = lhs.subs(values) - rhs.subs(values)
             fv_res = _as_float(res_sub)
             check(sp.simplify(res_sub) == 0 or (fv_res is not None and abs(fv_res) < 1e-7))
 
         if not real_roots:
+            if not residual_expr.is_polynomial(target_sym):
+                raise InterpretationError("No se pudo verificar si existen soluciones reales en el dominio solicitado.")
+            poly = sp.Poly(residual_expr, target_sym)
+            if not (poly.domain.is_ZZ or poly.domain.is_QQ):
+                raise InterpretationError("No se pudo certificar la ausencia de soluciones reales.")
+            check(not any(not op.positive_only or r.is_positive is not False for r in poly.real_roots()))
             ans_val: float | str = "Sin soluciones reales"
             checks.append("Comprobación algebraica de ausencia de raíces reales")
         elif len(real_roots) == 1:
@@ -1055,6 +1071,10 @@ def _perturb_plan(plan: ComputationPlan, inputs: dict[str, Datum], n: int) -> tu
                 varied[k] = d.model_copy(update={"value": new_val, "source": "ejercicio", "evidence": None})
             else:
                 varied[k] = d.model_copy(update={"source": "ejercicio", "evidence": None})
+        if len(plan.operations) == 1 and plan.operations[0].kind == "solve_equation":
+            op = plan.operations[0]
+            facts = ", ".join(f"{k} = {display(d.value,d.unit)}" for k,d in varied.items())
+            return f"Despeja {op.variable} en {op.expression} con {facts}.", varied, plan
         facts = ", ".join(f"{d.label.lower()} de {display(d.value, d.unit)}" for k, d in varied.items() if k != "target")
         return f"{plan.topic} (variante {n}) con {facts}.", varied, plan
 

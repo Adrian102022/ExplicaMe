@@ -312,6 +312,54 @@ X.listo(() => {
         ? `Fy = ${fmt(sc.fy)} N tiende a elevar del suelo`
         : `Comprobado: √(${fmt(sc.fx)}² + ${fmt(sc.fy)}²) = ${fmt(sc.force)} N`;
     };
+  } else if (sc.kind === 'free_fall') {
+    // Generalist Free Fall Recreation: vertical shaft, height label h, gravity arrow g↓, falling sphere, velocity v(t)↓, ground shadow
+    const xDrop = 315, topY = 390, groundY = 770, spanY = groundY - topY;
+    svgRoot.append(el('line', { x1: 155, y1: topY, x2: xDrop + 30, y2: topY, stroke: '#92cbae', 'stroke-width': 6 }));
+    svgRoot.append(el('line', { x1: 145, y1: groundY + 34, x2: 935, y2: groundY + 34, stroke: '#adc679', 'stroke-width': 7 }));
+    svgRoot.append(el('line', { x1: xDrop, y1: topY, x2: xDrop, y2: groundY + 28, stroke: '#ddfbef', 'stroke-width': 4, 'stroke-dasharray': '10 12', opacity: '.6' }));
+    const dropTrace = el('line', { x1: xDrop, y1: topY, x2: xDrop, y2: topY, stroke: '#ff8a5b', 'stroke-width': 8 });
+    const shadow = el('ellipse', { cx: xDrop, cy: groundY + 34, rx: 42, ry: 7, fill: '#071713', opacity: '.15' });
+    svgRoot.append(dropTrace, shadow);
+    const marks = [];
+    for (let i = 0; i < 5; i++) {
+      const m = el('circle', { cx: xDrop, cy: topY + spanY * (i / 5) ** 2, r: 9, fill: '#ffd8ae', stroke: '#ff935e', 'stroke-width': 3, opacity: '0' });
+      svgRoot.append(m); marks.push(m);
+    }
+    // Gravity arrow (fixed downward) + instantaneous velocity arrow (grows downward with v(t))
+    svgRoot.append(el('line', { x1: 215, y1: 475, x2: 215, y2: 610, stroke: '#ffd98e', 'stroke-width': 8, 'marker-end': 'url(#arr-gold)' }));
+    svgRoot.append(el('text', { x: 215, y: 455, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 28 }, `g=${fmt(sc.gravity)}↓`));
+    const velArr = el('line', { x1: xDrop + 58, y1: topY, x2: xDrop + 58, y2: topY + 24, stroke: '#7fd7ff', 'stroke-width': 8, 'marker-end': 'url(#arr-cyan)' });
+    const velLbl = el('text', { x: xDrop + 78, y: topY + 12, fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 29, 'font-weight': 700 }, 'v₀ = 0');
+    const ball = el('circle', { cx: xDrop, cy: topY, r: 30, fill: 'url(#ball)', stroke: '#fdf9e4', 'stroke-width': 3 });
+    svgRoot.append(velArr, velLbl, ball);
+    // Live physical HUD panel on right side of stage
+    svgRoot.append(el('rect', { x: 495, y: 375, width: 455, height: 325, rx: 28, fill: 'rgba(12,33,28,.82)', stroke: '#689a81', 'stroke-width': 3 }));
+    svgRoot.append(el('text', { x: 722, y: 440, 'text-anchor': 'middle', fill: '#fff0d4', 'font-family': 'Mono', 'font-size': 38, 'font-weight': 700 }, `h = ${fmt(sc.height)} m`));
+    svgRoot.append(el('text', { x: 722, y: 500, 'text-anchor': 'middle', fill: '#b7e9cc', 'font-family': 'Mono', 'font-size': 32 }, `g = ${fmt(sc.gravity)} m/s²`));
+    const hudT = el('text', { x: 722, y: 575, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 35 }, 't = 0 s');
+    const hudV = el('text', { x: 722, y: 645, 'text-anchor': 'middle', fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 35 }, 'v = 0 m/s');
+    const caption = el('text', { x: 722, y: 745, 'text-anchor': 'middle', fill: '#ffe2cb', 'font-family': 'Figtree', 'font-size': 30, 'font-weight': 700 }, 'Caída libre vertical');
+    svgRoot.append(hudT, hudV, caption);
+    animateScene = t => {
+      const u = Math.min(1, X.seg(t, times[0], times[4]));
+      const sec = (sc.duration || 1) * u;
+      const curY = topY + spanY * u * u;
+      const vNow = (sc.v0 || 0) + (sc.gravity || 9.8) * sec;
+      const dNow = (sc.v0 || 0) * sec + 0.5 * (sc.gravity || 9.8) * sec * sec;
+      ball.setAttribute('cy', curY.toFixed(1));
+      dropTrace.setAttribute('y2', curY.toFixed(1));
+      shadow.setAttribute('opacity', (.14 + .8 * u ** 5).toFixed(2));
+      marks.forEach((m, i) => m.style.opacity = u > i / 5 ? 1 : 0);
+      const arrowLen = 22 + 125 * u;
+      velArr.setAttribute('y1', curY.toFixed(1));
+      velArr.setAttribute('y2', Math.min(groundY + 20, curY + arrowLen).toFixed(1));
+      velLbl.setAttribute('y', Math.min(groundY, curY + arrowLen * 0.55).toFixed(1));
+      velLbl.textContent = `v = ${fmt(vNow)} m/s`;
+      hudT.textContent = `t = ${sec.toFixed(2).replace('.', ',')} s`;
+      hudV.textContent = `d = ${fmt(Math.min(sc.height, dNow))} m`;
+      caption.textContent = u < 0.02 ? 'Parte del reposo (v₀ = 0)' : u < 0.99 ? 'Acelera hacia abajo por gravedad' : (sc.v_impact ? `Impacto: ${fmt(sc.v_impact)} m/s` : 'Llega al suelo');
+    };
   } else if (sc.kind === 'inclined_plane') {
     const deg = Math.min(52, Math.max(12, sc.angle_deg || 25));
     const rad = deg * Math.PI / 180;
@@ -364,13 +412,22 @@ X.listo(() => {
     crate.append(el('rect', { x: 140, y: 575, width: 185, height: 125, rx: 14, fill: 'url(#wood)', stroke: '#f0cfa0', 'stroke-width': 4 }));
     crate.append(el('circle', { cx: 180, cy: 720, r: 19, fill: '#263931', stroke: '#e0e3da', 'stroke-width': 5 }));
     crate.append(el('circle', { cx: 285, cy: 720, r: 19, fill: '#263931', stroke: '#e0e3da', 'stroke-width': 5 }));
-    crate.append(el('text', { x: 232, y: 650, 'text-anchor': 'middle', fill: '#fff6d8', 'font-family': 'Mono', 'font-size': 36 }, `${fmt(sc.mass)} kg`));
-    const farr = el('line', { x1: 335, y1: 638, x2: 495, y2: 638, stroke: '#ff8a5b', 'stroke-width': 10, 'marker-end': 'url(#arr-orange)' });
+    const bodyLabel = sc.mass != null ? `${fmt(sc.mass)} kg` : 'Móvil';
+    crate.append(el('text', { x: 232, y: 650, 'text-anchor': 'middle', fill: '#fff6d8', 'font-family': 'Mono', 'font-size': 34 }, bodyLabel));
+    const farr = sc.braking
+      ? el('line', { x1: 315, y1: 540, x2: 155, y2: 540, stroke: '#ff8a5b', 'stroke-width': 10, 'marker-end': 'url(#arr-orange)' })
+      : el('line', { x1: 335, y1: 638, x2: 495, y2: 638, stroke: '#ff8a5b', 'stroke-width': 10, 'marker-end': 'url(#arr-orange)' });
     crate.append(farr); svgRoot.append(crate);
-    svgRoot.append(el('text', { x: 540, y: 830, 'text-anchor': 'middle', fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 36 }, `a = ${fmt(sc.acceleration)} m/s²`));
+    const statParts = [];
+    if (sc.acceleration != null) statParts.push(`a = ${fmt(sc.acceleration)} m/s²`);
+    if (sc.force != null) statParts.push(`F = ${fmt(sc.force)} N`);
+    if (sc.velocity != null) statParts.push(`v = ${fmt(sc.velocity)} m/s`);
+    if (sc.distance != null) statParts.push(`d = ${fmt(sc.distance)} m`);
+    svgRoot.append(el('text', { x: 540, y: 830, 'text-anchor': 'middle', fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 33 }, statParts.slice(0, 2).join(' · ') || 'Movimiento rectilíneo'));
     animateScene = t => {
       const u = X.seg(t, times[1], times[4]);
-      crate.setAttribute('transform', `translate(${(430 * u * u).toFixed(1)} 0)`);
+      const disp = sc.braking ? 430 * (1 - (1 - u) ** 2) : 430 * u * u;
+      crate.setAttribute('transform', `translate(${disp.toFixed(1)} 0)`);
       farr.style.opacity = .3 + .7 * X.seg(t, times[1], times[1] + .5);
     };
   } else if (sc.kind === 'circuit') {
@@ -437,7 +494,10 @@ X.listo(() => {
       const c = el('circle', { r: 11, fill: i % 2 ? '#ff8a5b' : '#7fd7ff' });
       svgRoot.append(c); return { c, vx: (i % 3 + 1) * 1.4, vy: ((i + 1) % 3 + 1) * 1.2, px: i * 47, py: i * 31 };
     });
-    svgRoot.append(el('text', { x: 540, y: 845, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 33 }, `T = ${fmt(sc.temperature)} K · P = ${fmt(sc.pressure)} Pa`));
+    const tBits = [];
+    if (sc.temperature != null) tBits.push(`T = ${fmt(sc.temperature)} K`);
+    if (sc.pressure != null) tBits.push(`P = ${fmt(sc.pressure)} Pa`);
+    svgRoot.append(el('text', { x: 540, y: 845, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 33 }, tBits.join(' · ') || 'Sistema termodinámico'));
     animateScene = t => {
       const py = 415 + 24 * Math.sin(t * 1.4); piston.setAttribute('y', py.toFixed(1));
       parts.forEach(p => {
@@ -497,13 +557,33 @@ X.listo(() => {
       tracer.setAttribute('cx', mapX(pts[idx][0]).toFixed(1));
       tracer.setAttribute('cy', mapY(pts[idx][1]).toFixed(1));
     };
-  } else {
-    // Geometry / Universal Conceptual Diagram
+  } else if (sc.kind === 'geometry') {
     svgRoot.append(el('circle', { cx: 540, cy: 590, r: 165, fill: 'none', stroke: '#7fd7ff', 'stroke-width': 6, 'stroke-dasharray': '12 10', opacity: '.45' }));
-    const tri = el('polygon', { points: '340,730 760,730 760,445', fill: 'rgba(255,138,91,.16)', stroke: '#ff8a5b', 'stroke-width': 7 });
-    svgRoot.append(tri);
-    svgRoot.append(el('text', { x: 540, y: 830, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 34 }, N.title));
-    animateScene = t => { X.traza(tri, t, times[0], 0.9); };
+    const shapeEl = sc.shape === 'circle' || sc.shape === 'sphere'
+      ? el('circle', { cx: 540, cy: 590, r: 145, fill: 'rgba(255,138,91,.16)', stroke: '#ff8a5b', 'stroke-width': 7 })
+      : el('polygon', { points: '340,730 760,730 760,445', fill: 'rgba(255,138,91,.16)', stroke: '#ff8a5b', 'stroke-width': 7 });
+    svgRoot.append(shapeEl);
+    svgRoot.append(el('text', { x: 540, y: 830, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 34 }, sc.radius != null ? `r = ${fmt(sc.radius)}` : N.title));
+    animateScene = t => { X.traza(shapeEl, t, times[0], 0.9); };
+  } else {
+    // Neutral Mathematical Visualization (verified inputs -> method -> results, zero unrelated physical objects)
+    const boxIn = el('rect', { x: 120, y: 385, width: 840, height: 125, rx: 24, fill: 'rgba(18,46,41,.92)', stroke: '#7fd7ff', 'stroke-width': 3 });
+    const boxMid = el('rect', { x: 185, y: 550, width: 710, height: 110, rx: 24, fill: 'rgba(28,64,54,.92)', stroke: '#ffd98e', 'stroke-width': 3 });
+    const boxOut = el('rect', { x: 120, y: 700, width: 840, height: 125, rx: 24, fill: 'rgba(18,46,41,.92)', stroke: '#ff8a5b', 'stroke-width': 3 });
+    const arr1 = el('line', { x1: 540, y1: 510, x2: 540, y2: 548, stroke: '#92eab8', 'stroke-width': 5, 'marker-end': 'url(#arr-green)' });
+    const arr2 = el('line', { x1: 540, y1: 660, x2: 540, y2: 698, stroke: '#ff8a5b', 'stroke-width': 5, 'marker-end': 'url(#arr-orange)' });
+    svgRoot.append(boxIn, boxMid, boxOut, arr1, arr2);
+    const vars = (N.development && N.development.variables ? N.development.variables : []).map(v => `${v.symbol} = ${v.value}`).slice(0, 3).join(' · ') || N.title;
+    const midF = (frames[1] && frames[1].formula) || N.title;
+    const outRes = (N.answers || []).slice(0, 2).join(' · ') || '';
+    svgRoot.append(el('text', { x: 540, y: 458, 'text-anchor': 'middle', fill: '#9ee3ff', 'font-family': 'Mono', 'font-size': 31 }, vars.slice(0, 44)));
+    svgRoot.append(el('text', { x: 540, y: 615, 'text-anchor': 'middle', fill: '#ffd98e', 'font-family': 'Mono', 'font-size': 33 }, midF.slice(0, 38)));
+    svgRoot.append(el('text', { x: 540, y: 774, 'text-anchor': 'middle', fill: '#ffad85', 'font-family': 'Bricolage', 'font-size': 34, 'font-weight': 700 }, outRes.slice(0, 42)));
+    animateScene = t => {
+      boxIn.style.opacity = .45 + .55 * X.seg(t, 0, times[0]);
+      boxMid.style.opacity = .45 + .55 * X.seg(t, times[1], times[2]);
+      boxOut.style.opacity = .45 + .55 * X.seg(t, times[3], times[4]);
+    };
   }
 
   return t => {

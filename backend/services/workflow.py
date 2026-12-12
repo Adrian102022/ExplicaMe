@@ -289,6 +289,10 @@ def produce_video(job, folder, settings, log):
         raise WorkflowError("Falta configurar el motor local de video. Puedes volver a intentarlo después de configurarlo.")
     if not (job / "voz" / "voz.wav").is_file():
         raise WorkflowError("No se encontró la narración aprobada. Crea un proyecto para prepararla de nuevo.")
+    try:
+        scenes.validate_job_scene_before_render(job)
+    except ValueError as exc:
+        raise WorkflowError(str(exc)) from None
     plan = render_plan(settings)
     env = media_environment()
     env["NODE_PATH"] = os.pathsep.join(filter(None, [str(ROOT / "jobs" / "node_modules"), env.get("NODE_PATH")]))

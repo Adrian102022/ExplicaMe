@@ -173,6 +173,157 @@ class VisualAndMathDevelopmentTests(unittest.TestCase):
                                 self.assertIn('"angle_deg": 25.0', html)
                             self.assertGreaterEqual(len(proj["explanation"]["calculation"]["steps"]), 1)
 
+    def test_qwen_general_solver_free_fall_50m_never_shows_cart_or_fake_defaults(self):
+        """Reproduce the exact production bug (free fall from 50 m via general_solver) and prove coherent scene."""
+        prompt = (
+            "Se deja caer una pelota, inicialmente en reposo, desde una altura de 50 m sobre el nivel del suelo. "
+            "a) ¿Cuál será la rapidez de la pelota justo en el momento anterior al choque contra el suelo? "
+            "b) ¿Cuánto tiempo requiere para llegar al suelo?"
+        )
+        mock_plan = RoutingPlan(
+            tool="general_solver",
+            topic="Caída libre: rapidez y tiempo",
+            method="Cinemática de caída libre con gravedad constante",
+            target="v_impacto, t_caida",
+            data=[
+                Evidence(field="v0", quote="inicialmente en reposo", label="Rapidez inicial", unit="m/s"),
+                Evidence(field="h", quote="50 m", label="Altura de caída", unit="m"),
+            ],
+            strategy=GeneralStrategy(
+                subject="physics",
+                discipline="mecánica: cinemática de caída libre",
+                constants=["g"],
+                operations=[
+                    OperationSpec(
+                        kind="evaluate_formula", id="v_impacto", title="Rapidez justo antes del suelo",
+                        formula="v = sqrt(v0^2 + 2*g*h)", expression="sqrt(v0**2 + 2*g*h)",
+                        target_symbol="v_impacto", output_unit="m/s",
+                    ),
+                    OperationSpec(
+                        kind="evaluate_formula", id="t_caida", title="Tiempo de caída hasta el suelo",
+                        formula="t = sqrt(2*h/g)", expression="sqrt(2*h/g)",
+                        target_symbol="t_caida", output_unit="s",
+                    ),
+                ],
+                targets=["v_impacto", "t_caida"],
+            ),
+        )
+        mock_lesson = {
+            "hook": "¿Cómo calculamos la rapidez y el tiempo en esta caída libre?",
+            "concept": "Un cuerpo que se deja caer desde cincuenta metros acelera verticalmente por acción de la gravedad.",
+            "hint": "Comprueba siempre que la altura esté en metros antes de aplicar la raíz cuadrada.",
+            "takeaway": "Con una altura de cincuenta metros, la rapidez de impacto es {{v_impacto}} y el tiempo de caída es {{t_caida}}.",
+        }
+        with tempfile.TemporaryDirectory() as td:
+            with (
+                patch.dict(os.environ, {
+                    "EXPLICAME_INTERPRETER": "openrouter",
+                    "EXPLICAME_EDUCATOR": "openrouter",
+                    "OPENROUTER_API_KEY": "or-dummy-key",
+                    "OPENROUTER_MODEL": "qwen/qwen4-35b-a3b",
+                }),
+                patch("backend.services.openrouter.request_structured",
+                      side_effect=lambda *a, schema=None, metadata=None, **kw: (
+                          metadata.update({"model": "qwen/qwen4-35b-a3b"}) if metadata is not None else None
+                      ) or (mock_plan if schema is RoutingPlan else schema.model_validate(mock_lesson))),
+            ):
+                with TestClient(create_app(Path(td))) as client:
+                    res = client.post("/api/projects", json={"prompt": prompt})
+                    self.assertEqual(res.status_code, 201)
+                    pid = res.json()["id"]
+                    self.assertEqual(client.post(f"/api/projects/{pid}/generate").status_code, 202)
+                    proj = client.get(f"/api/projects/{pid}").json()
+
+            self.assertEqual(proj["phase"], "script", proj.get("error"))
+            job = Path(td) / pid / "engine"
+            html = (job / "escena.html").read_text("utf-8")
+            self.assertIn('"kind": "free_fall"', html)
+            self.assertNotIn('"kind": "linear_dynamics"', html)
+            self.assertIn('"height": 50.0', html)
+            self.assertIn('"gravity": 9.8', html)
+            self.assertNotIn('"mass": 5.0', html)
+            self.assertNotIn('"acceleration": 3.0', html)
+
+            # Validate real Chromium `render.mjs comprobar` on the free_fall scene
+            render_mjs = ENGINE_DIR / "scripts" / "render.mjs"
+            if render_mjs.is_file():
+                words = [w for w in (job / "voz.txt").read_text("utf-8").split() if w.strip()]
+                palabras = [{"w": w, "s": round(i * 0.35, 3), "e": round(i * 0.35 + 0.3, 3)} for i, w in enumerate(words)]
+                tl = {"palabras": palabras, "dur": round(len(words) * 0.35, 3), "fuente": "test"}
+                (job / "voz").mkdir(exist_ok=True)
+                (job / "voz" / "timeline.json").write_text(json.dumps(tl, ensure_ascii=False), "utf-8")
+                (job / "voz" / "timeline.js").write_text("window.TIMELINE = " + json.dumps(tl, ensure_ascii=False) + ";\n", "utf-8")
+                env = dict(os.environ)
+                env["NODE_PATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parents[1] / "jobs" / "node_modules"), env.get("NODE_PATH")]))
+                chk = subprocess.run(["node", str(render_mjs), str(job), "comprobar"], capture_output=True, text=True, env=env, timeout=60)
+                self.assertEqual(chk.returncode, 0, f"{chk.stdout}\n{chk.stderr}")
+                self.assertIn("0 anclas perdidas", chk.stdout)
+
+    def test_pre_render_validation_rejects_mismatched_phenomenon_or_invented_magnitudes(self):
+        from backend.academy.contracts import Datum, Plan, Solution, step
+        from backend.academy.scenes import validate_job_scene_before_render, validate_scene_coherence
+        from backend.services import workflow
+
+        spec = Plan(
+            subject="physics", tool="general_solver", topic="Caída libre desde 50 m",
+            method="v = sqrt(2*g*h)", level="high", interpreter="openrouter",
+            inputs={"h": Datum(label="Altura", value=50.0, unit="m", source="enunciado", evidence="50 m")},
+            unknowns=["t_caida"], assumptions=[],
+            strategy={"constants": ["g"], "operations": [{"id": "t_caida", "kind": "evaluate_formula"}]},
+        )
+        sol = Solution(
+            steps=[step("t_caida", "Tiempo de caída", "t = sqrt(2*h/g)", "h=50, g=9.8", "Tiempo vertical.", 3.19438, "s")],
+            answers={"t_caida": 3.19438}, checks=["Comprobado"], exact=False,
+        )
+        bad_visual = {
+            "title": "Caída libre",
+            "scene": {"kind": "linear_dynamics", "mass": 5.0, "acceleration": 3.0},
+            "frames": [{"formula": "F = m * a", "step_id": "bad"}],
+        }
+        ok, reasons = validate_scene_coherence(bad_visual, spec, sol, prompt="Caída libre desde 50 m")
+        self.assertFalse(ok)
+        self.assertTrue(any("caída libre" in r.lower() for r in reasons))
+        self.assertTrue(any("mass=5.0" in r for r in reasons))
+        self.assertTrue(any("F = m * a" in r for r in reasons))
+
+        # Verify `produce_video` blocks render immediately if escena.html contains mismatched scene
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            job = root / "engine"
+            (job / "voz").mkdir(parents=True)
+            (job / "voz" / "voz.wav").write_bytes(b"RIFF")
+            (job / "intelligence.json").write_text(json.dumps({
+                "problem_spec": spec.model_dump(),
+                "calculation": {"results": sol.answers, "steps": [s.model_dump() for s in sol.steps]},
+                "source_text": "Caída libre desde 50 m",
+            }), "utf-8")
+            (job / "solution.json").write_text(json.dumps({"results": sol.answers, "steps": [s.model_dump() for s in sol.steps]}), "utf-8")
+            (job / "escena.html").write_text(f"<script>const N = {json.dumps(bad_visual)};\n</script>", "utf-8")
+            with self.assertRaises(ValueError):
+                validate_job_scene_before_render(job)
+            with (root / "render.log").open("wb") as log, self.assertRaises(workflow.WorkflowError) as ctx:
+                workflow.produce_video(job, root, {"format": "vertical"}, log)
+            self.assertIn("rechazada antes del render", str(ctx.exception).lower())
+
+        # Verify fallback to neutral math_board when a physical scene cannot be built faithfully
+        missing_phys = Plan(
+            subject="physics", tool="general_solver", topic="Fuerza neta sin magnitudes de movimiento",
+            method="Evaluación abstracta", level="high", interpreter="local",
+            inputs={"c": Datum(label="Constante", value=7.0, unit="", source="enunciado", evidence="7")},
+            unknowns=["ans"], assumptions=[],
+        )
+        missing_sol = Solution(
+            steps=[step("ans", "Resultado", "k = c", "c=7", "Valor.", 7.0, "")],
+            answers={"ans": 7.0}, checks=["Comprobado"], exact=True,
+        )
+        vis_fallback, _ = plan_visual_scene(
+            missing_phys, missing_sol,
+            {"anchors": ["uno", "dos", "tres", "cuatro", "cinco"]},
+            "Calcula el coeficiente adimensional de fuerza 7.",
+            build_math_development(missing_phys, missing_sol),
+        )
+        self.assertEqual(vis_fallback["scene"]["kind"], "math_board")
+
 
 if __name__ == "__main__":
     unittest.main()

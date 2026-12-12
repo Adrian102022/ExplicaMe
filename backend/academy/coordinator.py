@@ -14,6 +14,7 @@ from backend.services import intelligence, openrouter
 from backend.services.openrouter import InterpretationError
 from . import local_planner, maths, methods, physics, scientific, units
 from .contracts import Datum, Plan
+from .equations import explicit_plan
 from .scientific import ComputationPlan, KeyValue, OperationSpec, safe_parse
 from backend.services.timeline import inline, skipped, step
 
@@ -84,7 +85,11 @@ class RoutingPlan(Material):
 
 
 def routing_prompt(subject):
-    available = "\n".join(f"{t.key} — {t.title}" for t in REGISTRY.values() if subject in ("auto", t.subject))
+    available = "\n".join(
+        f"{t.key} — {t.title}" + (" (" + "; ".join(
+            f"{name} usa {','.join(b.inputs)}" for name,b in methods.MODELS[t.key].items()
+        ) + ")" if t.key in methods.MODELS else "")
+        for t in REGISTRY.values() if subject in ("auto", t.subject))
     return (
         "Eres el coordinador científico de ExplicaMe. Comprende cualquier problema de matemáticas, física o química, "
         "identifica datos, incógnitas, unidades, restricciones y planifica cómo resolverlo con Python. "
@@ -93,7 +98,10 @@ def routing_prompt(subject):
         "En data cita textualmente en quote SOLO un fragmento literal exacto del enunciado (por ejemplo '27 °C', '4 μC', 'n = 15', 'A = [[3, 2], [1, 4]]'); "
         "NUNCA agregues flechas '->', notas ni texto inventado en quote. Para magnitudes adimensionales usa unit=''. "
         "1) Si el problema coincide directamente con un método especializado (o solve_projectile para tiro parabólico oblicuo), "
-        "puedes elegirlo con target y strategy=null. "
+        "puedes elegirlo con target y strategy=null. Usa en target las claves de salida indicadas, separadas por "
+        "comas si se piden varias con los mismos datos. En data cita solo entradas explícitas, sin constantes supuestas. "
+        "Para despejar una variable con parámetros conocidos usa solve_equation con la igualdad original, "
+        "variable igual al símbolo pedido y datos identificados por sus símbolos exactos. "
         "2) Para CUALQUIER otro problema (cálculo diferencial/integral no polinómico, límites, EDO, series, extremos, "
         "álgebra lineal, sistemas, geometría, probabilidad/estadística, mecánica, dinámica, termodinámica, "
         "electromagnetismo, óptica, ondas, física moderna o problemas combinados de varios pasos), "
@@ -356,6 +364,42 @@ def remote_plan(text, subject, level, config, images=(), diagnostics=None):
         text, *config, instructions=routing_prompt(subject), schema=RoutingPlan, name="academic_plan",
         tokens=2048, retry=False, metadata=metadata, reasoning_effort=effort if config[1] == openrouter.QWEN else None,
         images=images)
+    return validate_plan(selected, text, subject, level, metadata["model"], diagnostics)
+
+
+def _relation_evidence(key, evidence, text, diagnostics):
+    fields = {}
+    conditions = {}
+    seen = set()
+    for item in evidence:
+        field = methods.SYMBOLS[key].get(item.field, item.field)
+        quote = item.quote.strip()
+        if field in seen or not quote or quote not in text:
+            raise InterpretationError("Cita duplicada o ausente del enunciado.")
+        seen.add(field)
+        if key == "fall" and field in {"v0", "v_0", "initial_speed"}:
+            if not re.fullmatch(r"(?:inicialmente |parte |desde )?(?:en reposo|del reposo|reposo)|0(?:[.,]0+)?\s*m/s",quote,re.I):
+                raise InterpretationError("La velocidad inicial debe corresponder al reposo.")
+            field = "speed"
+            conditions[field] = quote
+        elif field == "gravity" and not re.search(r"\d",quote) and key == "fall":
+            # A description of falling is not a measurement. Only Python can supply g.
+            if not re.search(r"\b(?:caer|caída|cae|gravedad)\b",quote,re.I):
+                raise InterpretationError("La cita no identifica una condición de caída.")
+            conditions[field] = quote
+        else:
+            fields[field] = quote
+        if item.unit and field in physics.QUANTITIES:
+            unit = units.lookup_unit(item.unit)
+            if not unit or unit.si_unit != physics.QUANTITIES[field].unit:
+                raise InterpretationError("La unidad declarada no corresponde a la magnitud.")
+    if diagnostics is not None:
+        diagnostics["conditions"] = conditions
+    return fields
+
+
+def validate_plan(selected, text, subject, level, model, diagnostics=None):
+    """Validate a structured interpretation independently of the HTTP transport."""
     key = selected.tool
     topic, method = sensible_label(selected.topic, 85), sensible_label(selected.method)
     if key == "unsupported":
@@ -366,7 +410,15 @@ def remote_plan(text, subject, level, config, images=(), diagnostics=None):
         )
         raise InterpretationError(reason)
 
-    provenance = {"interpreter": "openrouter", "interpreter_model": metadata["model"]}
+    provenance = {"interpreter": "openrouter", "interpreter_model": model}
+    if key in ("symbolic_equation", "linear") or (key == GENERAL and selected.strategy
+            and len(selected.strategy.operations) == 1 and selected.strategy.operations[0].kind == "solve_equation"):
+        explicit = explicit_plan(text, subject, level, selected=selected, provenance=provenance)
+        if explicit:
+            if diagnostics is not None:
+                diagnostics["proposed"] = {"tool":key,"target":selected.target,"method":method}
+                diagnostics["resolved_targets"] = [explicit.strategy["operations"][0]["variable"]]
+            return explicit
     if key == GENERAL:
         if diagnostics is not None:
             diagnostics["proposed"] = {
@@ -389,9 +441,9 @@ def remote_plan(text, subject, level, config, images=(), diagnostics=None):
             elif key == "definite_integral" and _definite_integral_citation_matches(expected_expr, data, text):
                 data = {"expression": expected_expr}
                 math_citation_ok = True
-    if not math_citation_ok and (
-        len(data) != len(selected.data) or any(not value or not _quote_in_text(value, text) for value in data.values())
-    ):
+    if len(data) != len(selected.data):
+        raise InterpretationError("El plan contiene datos duplicados.")
+    if not math_citation_ok and any(not value or not _quote_in_text(value, text) for value in data.values()):
         raise InterpretationError("Las citas de la IA no se pueden localizar en el enunciado.")
     if diagnostics is not None:
         diagnostics["proposed"] = {"tool": key, "topic": topic, "method": method, "target": selected.target,
@@ -412,17 +464,17 @@ def remote_plan(text, subject, level, config, images=(), diagnostics=None):
     if key in methods.MODELS:
         if not selected.target:
             raise InterpretationError("El plan no identifica qué magnitud se debe calcular.")
-        if selected.target not in methods.MODELS[key]:
-            raise InterpretationError("La incógnita no pertenece a la ecuación seleccionada.")
-        branch = methods.MODELS[key][selected.target]
-        if not data.keys() <= set(branch.inputs):
-            raise InterpretationError("El plan contiene magnitudes ajenas al método.")
+        data = _relation_evidence(key, selected.data, text, diagnostics)
         inputs = methods.relation_read(tool, text, selected.target, data)
         if diagnostics is not None:
+            diagnostics["resolved_targets"] = methods.relation_targets(key, inputs)
             diagnostics["resolved_citations"] = {k: inputs[k].evidence for k in data if k in inputs}
         if {k for k, d in inputs.items() if d.source == "enunciado"} != data.keys():
             raise InterpretationError("El plan omitió un dato relevante del enunciado.")
     elif key in ("symbolic_equation", "definite_integral"):
+        if key == "symbolic_equation" and selected.target.strip().lower() not in {
+                "", "x", "roots", "raíces", "answer", "soluciones", "symbolic_equation"}:
+            raise InterpretationError("La incógnita elegida no corresponde a la ecuación en x.")
         inputs = tool.read(tool, text)
         if not math_citation_ok:
             # The integral bounds are part of the citation, as is the whole equality.
@@ -448,7 +500,13 @@ def remote_plan(text, subject, level, config, images=(), diagnostics=None):
         if {k: d.evidence for k, d in inputs.items() if d.source == "enunciado"} != data:
             raise InterpretationError("Los datos del plan deben coincidir con las magnitudes relevantes.")
     return Plan(subject=tool.subject, topic=topic, method=method, tool=key, level=level, inputs=inputs,
-                unknowns=list(tool.targets), assumptions=list(tool.assumptions), **provenance)
+                unknowns=_outputs(tool, inputs), assumptions=list(tool.assumptions), **provenance)
+
+
+def _outputs(tool, inputs):
+    if tool.key in methods.MODELS:
+        return methods.output_ids(tool.key, inputs)
+    return list(tool.targets)
 
 
 def catalog():
@@ -577,6 +635,10 @@ def plan(prompt, settings, images=(), diagnostics=None):
     config = openrouter.configuration()
     if config and os.getenv("EXPLICAME_PLANNER", "general") == "general":
         return remote_plan(text, subject, level, config, images, diagnostics)
+    if not config:
+        explicit = explicit_plan(text, subject, level)
+        if explicit:
+            return explicit
     theoretical = qualitative(text)
     choices = [] if theoretical else candidates(text)
     if choices == [PROJECTILE] and not _PRIORITY_GENERAL_SIGNAL.search(text):
@@ -666,7 +728,7 @@ def plan(prompt, settings, images=(), diagnostics=None):
     if key == "horizontal_time" and "height" not in inputs:
         assumptions.append("El resultado supone que la pelota sigue en el aire en ese instante.")
     return Plan(subject=tool.subject, tool=key, topic=tool.title, level=level, inputs=inputs,
-                assumptions=assumptions, unknowns=list(tool.targets),
+                assumptions=assumptions, unknowns=_outputs(tool, inputs),
                 interpreter="openrouter" if config else "local", interpreter_model=metadata.get("model"))
 
 
@@ -684,7 +746,7 @@ def restore(raw):
         ComputationPlan.model_validate(spec.strategy)
         return spec
     tool = REGISTRY.get(spec.tool)
-    if not tool or spec.subject != tool.subject or spec.unknowns != list(tool.targets) or spec.level not in LEVELS:
+    if not tool or spec.subject != tool.subject or spec.unknowns != _outputs(tool,spec.inputs) or spec.level not in LEVELS:
         raise InterpretationError("El plan guardado no corresponde a una herramienta disponible.")
     return spec
 
@@ -704,7 +766,7 @@ def next_question(spec):
                     unit=entry.get("unit", ""),
                 )
         return None
-    required = (methods.MODELS[spec.tool][spec.inputs["target"].value].inputs
+    required = (methods.relation_inputs(spec.tool, methods.relation_targets(spec.tool,spec.inputs))
                 if spec.tool in methods.MODELS else REGISTRY[spec.tool].required)
     for name in required:
         if name not in spec.inputs:

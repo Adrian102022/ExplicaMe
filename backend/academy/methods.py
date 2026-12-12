@@ -12,7 +12,7 @@ from . import maths, physics
 from .contracts import Datum, Solution, Tool, check, display, step
 
 X = sp.Symbol("x", real=True)
-EQUATION = r"[-+−\d.x²³^*()/ ]+=[-+−\d.x²³^*()/ ]+"
+EQUATION = r"[-+−\d.x²³^*·×()/ ]+=[-+−\d.x²³^*·×()/ ]+"
 INT = re.compile(r"(?:integra(?:l)?(?: definida)?(?: de)?|∫)\s+(.+?)\s+(?:d[xX]\s+)?(?:entre|desde|de)\s+(-?\d+(?:[.,]\d+)?)\s+(?:y|hasta|a)\s+(-?\d+(?:[.,]\d+)?)", re.I)
 MATH_ERROR = "Escribe la expresión completa en una sola variable x."
 
@@ -29,8 +29,16 @@ def polynomial(coeff):
 def math_read(tool, text):
     if tool.key == "symbolic_equation":
         match = re.search(EQUATION, text, re.I)
-        if not match:
+        if not match or text.count("=") != 1:
             raise InterpretationError(MATH_ERROR)
+        # Do not silently drop y from 'y + 3x² = 12' or '3x² = 2y'.
+        prefix, suffix = text[:match.start()], text[match.end():]
+        if (re.search(r"(?:\b|(?<=\d))[a-z]$",prefix,re.I)
+                or re.match(r"[a-z]\b",suffix,re.I) and not match.group().rstrip().endswith(".")):
+            raise InterpretationError("Indica los valores de los demás símbolos para despejar la incógnita.")
+        requested = re.search(r"\b(?:despeja|halla|calcula|resuelve para|valor de)\s+([a-z])\b(?!\s*[=+*/^−-])",text,re.I)
+        if requested and requested.group(1).lower() != "x":
+            raise InterpretationError("La incógnita solicitada no aparece en la ecuación en x.")
         expr = match.group().strip().rstrip(".")
     else:
         match = INT.search(text)
@@ -194,7 +202,7 @@ QUERY = {
     "current": r"corriente|intensidad|amperaje",
     "voltage": r"voltaje|tensión|diferencia de potencial",
     "resistance": r"resistencia",
-    "impact_time": r"tiempo|cuánto tarda|cuánto tardará|duración",
+    "impact_time": r"tiempo|cuánto tarda(?:rá)?|duración",
     "impact_speed": r"rapidez|velocidad",
     "amount": r"moles|cantidad de sustancia",
     "mass": r"\bmasa\b(?!\s+molar)",
@@ -207,13 +215,72 @@ LABELS = {"impact_time":"Tiempo de caída","impact_speed":"Rapidez de impacto",
           **{key:physics.QUANTITIES[key].label for key in ("current","voltage","resistance","amount","mass","molar_mass")}}
 
 
+# Symbols are scoped to a model. In particular, m and M are different.
+SYMBOLS = {
+    "fall": {"h": "height", "g": "gravity", "t": "impact_time", "v": "impact_speed",
+             "vf": "impact_speed", "v_f": "impact_speed", "speed": "impact_speed", "time": "impact_time"},
+    "circle": {"r": "radius", "A": "area", "P": "perimeter", "C": "perimeter"},
+    "ohm_relation": {"I": "current", "V": "voltage", "R": "resistance"},
+    "moles": {"m": "mass", "M": "molar_mass", "n": "amount"},
+}
+
+
+def relation_inputs(key, targets):
+    branches = MODELS[key]
+    if not targets or len(set(targets)) != len(targets) or any(t not in branches for t in targets):
+        raise InterpretationError("La incógnita no pertenece a la ecuación seleccionada.")
+    needed = tuple(dict.fromkeys(k for t in targets for k in branches[t].inputs))
+    if set(needed).intersection(targets):
+        raise InterpretationError("Una sola relación no determina todas esas incógnitas. Indica otro dato independiente.")
+    return needed
+
+
+def relation_targets(key, inputs):
+    targets = inputs["target"].value.split(",")
+    relation_inputs(key, targets)
+    return targets
+
+
+def output_ids(key, inputs):
+    targets = relation_targets(key, inputs)
+    return targets if len(targets) > 1 else ["answer"]
+
+
+def _selector(key, raw):
+    name = raw.strip()
+    name = SYMBOLS[key].get(name, name.casefold())
+    for target in MODELS[key]:
+        if name == target or name == LABELS[target].casefold() or re.fullmatch(
+            rf"(?:(?:el|la) )?(?:{QUERY[target]})(?: de caída| de impacto| final| al impactar)?", name, re.I
+        ):
+            return target
+    raise InterpretationError("La incógnita no pertenece a la ecuación seleccionada.")
+
+
 def target_text(tool, text):
     if tool.key == "fall":
-        if re.search(r"rozamiento|paracaídas|(?:con|considera) (?:el viento|la resistencia del aire)|[1-9]\d*(?:[.,]\d+)?\s*m/s(?![²^/])", text, re.I):
+        if re.search(r"rozamiento|paracaídas|(?:con|considera) (?:(?:el )?viento|(?:la )?resistencia del aire)|"
+                     r"\b(?:no (?:está |parte )?en reposo|sin reposo)|"
+                     r"[1-9]\d*(?:[.,]\d+)?\s*(?:m/s|km/h|metros? por segundo)(?![²^/2]| al cuadrado)", text, re.I):
             raise InterpretationError("Este modelo de caída requiere que el objeto parta del reposo sin arrastre.")
         if re.search(r"\b(?:después de|tras|a los|a las)\b.{0,30}\d", text, re.I):
             raise InterpretationError("Este método calcula el instante o la rapidez de impacto.")
-    # Look at the request clause separately from measurements in the preamble.
+    # Independent outputs sharing the same givens can be requested in separate clauses.
+    branches = MODELS[tool.key]
+    if len({b.inputs for b in branches.values()}) == 1:
+        start = re.search(r"¿|\b(?:calcula[r]?|halla[r]?|determina|averigua|obtén|encuentra|cuál|cuánto)\b", text, re.I)
+        query = text[start.start():] if start else text
+        hits = []
+        for target in branches:
+            for match in re.finditer(rf"\b(?:{QUERY[target]})\b", query, re.I):
+                if not re.match(r"\s+inicial\b", query[match.end():], re.I):
+                    hits.append((match.start(),target))
+        for symbol,target in SYMBOLS[tool.key].items():
+            if target in branches and (match := re.search(rf"\b{symbol}\b(?!\s*=)", query)):
+                hits.append((match.start(),target))
+        if hits:
+            return ",".join(dict.fromkeys(t for _,t in sorted(hits)))
+    # Inverse problems distinguish the request from supplied measurements.
     request = re.split(r"\b(?:calcula|calcular|halla|hallar|determina|averigua|obtén|encuentra|cuál es|cuánto)\b",text,flags=re.I)[-1]
     request = re.split(r"(?<!\d)[?.;](?!\d)|\b(?:si|con|para|en|sobre)\b", request)[0]
     if tool.key == "fall" and re.search(r"\bcuánto\s+tard",text,re.I):
@@ -221,8 +288,6 @@ def target_text(tool, text):
     result = [target for target in MODELS[tool.key] if re.search(QUERY[target], request,re.I)]
     if len(result)==1:
         return result[0]
-    if tool.key=="fall" and not result and not re.search(r"\b(?:distancia|altura|posición|energía|fuerza|aceleración)\b",request,re.I):
-        return "impact_time"
     if tool.key in ("ohm_relation","moles"):
         missing=[k for k in MODELS[tool.key] if physics.quantity(k,text) is None]
         if len(missing)==1 and (not result or len(result)>1):
@@ -252,22 +317,44 @@ def cited_quantity(key, text, quote):
 
 def relation_read(tool, text, selected=None, quotes=None):
     target=target_text(tool,text)
-    if selected and selected!=target:
-        raise InterpretationError("La incógnita elegida no coincide con la pregunta.")
-    branch=MODELS[tool.key][target]
+    requested=target.split(",")
+    needed=relation_inputs(tool.key, requested)
+    if selected is not None and selected.strip() == tool.key and len(requested) < 2:
+        raise InterpretationError("El plan identifica un método pero no su incógnita.")
+    if selected is not None and selected.strip() != tool.key:
+        proposed = [_selector(tool.key, t) for t in re.split(r"[,;/+&]|\s+(?:y|e|and)\s+", selected)]
+        if len(set(proposed)) != len(proposed) or set(proposed) != set(requested):
+            raise InterpretationError("Las incógnitas elegidas no coinciden con la pregunta.")
+    if quotes is not None and not quotes.keys() <= set(needed):
+        raise InterpretationError("El plan contiene magnitudes ajenas al método.")
     found={"target": Datum(label="Incógnita",value=target,source="supuesto")}
-    for key in branch.inputs:
+    for key in needed:
         matching=quotes.get(key) if quotes else None
         value=cited_quantity(key,text,matching)
         if value:
             found[key]=value
-    if "gravity" in branch.inputs and "gravity" not in found and not re.search(r"\b(luna|marte|moon|mars|planeta|venus|júpiter|saturno)\b",text,re.I):
+    if "gravity" in needed and "gravity" not in found and re.search(r"\bg\s*=\s*[-+−\d]",text,re.I):
+        raise InterpretationError("Indica la gravedad con unidades de aceleración.")
+    if "gravity" in needed and "gravity" not in found and not re.search(r"\b(luna|marte|moon|mars|planeta|venus|júpiter|saturno)\b",text,re.I):
         found["gravity"]=Datum(label=gravity.label,value=9.8,unit=gravity.unit,source="supuesto")
     return found
 
 
 def relation_solve(tool, inputs):
-    target=inputs["target"].value
+    targets = relation_targets(tool.key, inputs)
+    steps, answers = [], {}
+    for target, output in zip(targets, output_ids(tool.key, inputs), strict=True):
+        parts = _solve_branch(tool, inputs, target, output)
+        steps.extend(parts)
+        answers[output] = parts[-1].value
+    checks = ["Unidades y dominio", "Sustitución inversa en la ecuación física"]
+    if {"impact_speed", "impact_time"} <= answers.keys():
+        check(equal(answers["impact_speed"], inputs["gravity"].value * answers["impact_time"]))
+        checks.append("Concordancia entre rapidez y tiempo mediante v = gt")
+    return Solution(steps=steps,answers=answers,checks=checks,exact=False)
+
+
+def _solve_branch(tool, inputs, target, output):
     branch=MODELS[tool.key][target]
     values=[]
     for key in branch.inputs:
@@ -295,21 +382,22 @@ def relation_solve(tool, inputs):
         substitution = f"π × ({terms[0]})²" if target == "area" else f"2 × π × {terms[0]}"
     else:
         substitution = (" / " if "/" in branch.equation else " × ").join(terms)
-    steps.append(step("answer",LABELS[target],branch.equation,substitution,note,result,branch.output_unit))
-    return Solution(steps=steps,answers={"answer":result},checks=["Unidades y dominio", "Sustitución inversa en la ecuación física"],exact=False)
+    steps.append(step(output,LABELS[target],branch.equation,substitution,note,result,branch.output_unit))
+    return steps
 
 
 def relation_variant(tool, inputs, n):
-    target=inputs["target"].value
+    targets=relation_targets(tool.key,inputs)
     varied={"target":inputs["target"]}
-    for i,key in enumerate(MODELS[tool.key][target].inputs):
+    for i,key in enumerate(relation_inputs(tool.key,targets)):
         item=inputs[key]
         factor=1+n/10 if i==0 else 1
         if item.value*factor>physics.QUANTITIES[key].limit:
             factor=1-n/10
         varied[key]=item.model_copy(update={"value":float(f"{item.value*factor:.10g}"),"source":"ejercicio","evidence":None})
     given=" y ".join(f"{d.label.lower()} de {display(d.value,d.unit)}" for k,d in varied.items() if k!="target")
-    return f"{tool.title} con {given}. Calcula {LABELS[target].lower()}.", varied
+    requested = " y ".join(LABELS[t].lower() for t in targets)
+    return f"{tool.title} con {given}. Calcula {requested}.", varied
 
 
 def probability_read(tool, text):
