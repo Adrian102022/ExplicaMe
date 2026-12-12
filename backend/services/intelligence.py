@@ -5,6 +5,7 @@ from backend.schemas.intelligence import Clarification, Extraction, Given, Probl
 from backend.services import openrouter
 from explicame.solver import ProjectileProblem, solve
 from explicame.verification import verify
+from backend.services.timeline import step
 
 NUMBER = r"[+\-−]?\d+(?:[.,]\d+)?"
 LEFT = r"(?<![\w.,+\-−])"
@@ -113,13 +114,13 @@ def checked_quote(field, quote, text, interpreter):
         raise
 
 
-def interpret(prompt):
+def interpret(prompt, *, use_provider=True):
     text = " ".join(prompt.split())
     if re.search(fr"{NUMBER}\s*(?:{unit_expression('angle')})\s*(?:medid[oa]\s+)?"
                  r"(?:bajo la horizontal|(?:por )?debajo de la horizontal|"
                  r"(?:con (?:respecto a )?|desde|respecto (?:a|de)) la vertical)\b", text, re.I):
         raise openrouter.InterpretationError("Para esta explicación, indica un ángulo de lanzamiento por encima de la horizontal.")
-    config = openrouter.configuration()
+    config = openrouter.configuration() if use_provider else None
     interpreter = "openrouter" if config else "local"
     metadata = {}
     extraction = openrouter.request_extraction(text, *config, metadata=metadata) if config else extract_local(text)
@@ -182,7 +183,15 @@ def calculate(spec):
     if spec.phenomenon != "projectile" or spec.tool != "solve_projectile":
         raise ValueError("El fenómeno no tiene un solver permitido.")
     problem = ProjectileProblem(spec.speed.value, spec.angle.value, spec.height.value, spec.gravity.value, spec.object_name)
-    return solve_verified(problem)
+    # Same calls as solve_verified, timed separately for the production view.
+    with step("solve") as info:
+        solution = solve(problem, full_precision=True)
+        info.update(equations=len(solution["steps"]), answers=[
+            f"{s['title']} = {s['value']:.4g} {s['unit']}".strip() for s in solution["steps"] if s["id"] in spec.unknowns])
+    with step("verify") as info:
+        report = verify(problem, solution)
+        info.update(status=report["status"], checks=len(report.get("checks", [])))
+    return solution, report
 
 
 def solve_verified(problem: ProjectileProblem):

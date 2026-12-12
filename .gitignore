@@ -19,3 +19,8 @@ test-results/
 jobs/*/resultados/
 jobs/*/voz/*.wav
 jobs/*/voz/eleven.json
+*.mp4
+*.wav
+*.bak
+*.jsonl
+rejected-teaching.json

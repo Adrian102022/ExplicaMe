@@ -52,7 +52,7 @@ class IntelligenceTests(unittest.TestCase):
 
     def enable_remote(self, payload, *, finish="stop", status=200):
         self.activate(patch.dict("os.environ", {
-            "EXPLICAME_INTERPRETER": "openrouter", "OPENROUTER_API_KEY": "fixture-key",
+            "EXPLICAME_INTERPRETER": "openrouter", "OPENROUTER_API_KEY": "fixture-key", "EXPLICAME_PLANNER": "legacy",
             "OPENROUTER_MODEL": "fixture/model",
         }))
         self.response.status = status

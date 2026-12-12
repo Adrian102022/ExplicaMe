@@ -84,5 +84,5 @@ def save_attachments(folder: Path, videos: list, materials: list):
                     output.write(chunk)
             if amount == 0 or not valid_content(target, ext):
                 raise HTTPException(422, f"Revisa «{name}». El contenido no coincide con el tipo de archivo indicado.")
-            references.append({"name": name, "kind": kind, "size": amount})
+            references.append({"name": name, "kind": kind, "size": amount, "stored": target.name})
     return references

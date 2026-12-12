@@ -1,6 +1,7 @@
 import { animate, stagger } from './vendor/motion.min.js';
 import { studyMaterials } from './study.js';
 import { createTrajectoryFigure } from './figure.js';
+import { createWorkflow } from './workflow.js';
 
 const $ = (id) => document.getElementById(id);
 const study = studyMaterials(node, icon);
@@ -80,6 +81,21 @@ let pendingStatement = '';
 let inViewTransition = false;
 let shownDetails = new Set();
 const autoBusy = new Set();
+const workflow = createWorkflow({
+  root: $('workflow'), panel: $('wf-panel'), node, icon, link, animate, reduceMotion, easeOut,
+  answersOf: (project) => answersOf(project),
+  onRetry: async (project) => {
+    const version = routeVersion;
+    showError('project-error', '');
+    try {
+      await generate(project.id, project.phase);
+      if (routeVersion === version) await showProject(project.id, version, true);
+    } catch (error) {
+      if (routeVersion === version) showError('project-error', error.message);
+      throw error;
+    }
+  },
+});
 const resultFigure = createTrajectoryFigure(document.querySelector('[data-figure="result"]'), { label: 'Figura 1' });
 
 function node(tag, text, className) {
@@ -250,7 +266,7 @@ catalog.addEventListener('toggle', async () => {
     const { tools, concepts } = await api('/projects/capabilities');
     list.replaceChildren();
     if (concepts) list.append(node('p', 'También puedes preguntar por conceptos de física o matemáticas. La IA explica las ideas sin certificar cálculos.', 'field-help'));
-    for (const [subject, label] of [['math', 'Matemáticas'], ['physics', 'Física']]) {
+    for (const [subject, label] of [['math', 'Matemáticas'], ['physics', 'Física'], ['chemistry', 'Química']]) {
       const group = node('div', '', 'examples');
       for (const tool of tools.filter(t => t.subject === subject)) {
         const button = node('button', tool.title, 'example');
@@ -295,6 +311,8 @@ function renderFiles() {
   }
   list.hidden = list.childElementCount === 0;
   $('file-note').hidden = list.hidden;
+  prompt.required = !filePicks.some(p => p.key === 'materials' && p.files.length);
+  prompt.setCustomValidity('');
 }
 
 for (const picker of filePicks) {
@@ -341,13 +359,14 @@ createForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = $('create-button');
   if (button.disabled) return;
-  if (prompt.value.trim().length < 3) {
-    prompt.setCustomValidity('Escribe al menos 3 caracteres.');
+  if (prompt.value.trim().length < 3 && (prompt.required || prompt.value.trim())) {
+    prompt.setCustomValidity('Escribe al menos 3 caracteres o adjunta el ejercicio.');
     prompt.reportValidity();
     return;
   }
   const form = new FormData(createForm);
   const auto = document.querySelector('input[name="review-mode"]:checked')?.value === 'auto';
+  form.set('auto_produce', String(auto));
   for (const picker of filePicks) {
     form.delete(picker.key);
     for (const file of picker.files) form.append(picker.key, file);
@@ -822,7 +841,8 @@ function renderExplanation(project) {
     ['Verificación', conceptual ? studySource(project.educational_package) : verified ? checks.length + ' comprobaciones independientes del resultado' : 'Sin verificar'],
     ...(project.educational_package && !conceptual ? [['Materiales de estudio', studySource(project.educational_package)],
       ['Práctica', general ? 'Python comprobó los cinco ejercicios y las cinco claves.' : 'Python resolvió y verificó los cinco ejercicios y comprobó las dos claves numéricas.']] : []),
-    ['Narración', 'Voz de Windows, versión de ensayo'],
+    ['Narración', project.timeline?.voice?.info?.provider === 'elevenlabs' ||
+      explanation.narration?.mode === 'elevenlabs' ? 'ElevenLabs con marcas de tiempo' : 'Voz de Windows, versión de ensayo'],
     ['Video', 'Motor local de video y FFmpeg'],
   ].map(([term, value]) => {
     const div = node('div');
@@ -870,6 +890,13 @@ function renderVideo(project) {
   if (project.video_url) {
     if (video.getAttribute('src') !== project.video_url) video.src = project.video_url;
     $('download').href = project.download_url;
+    const extra = $('download-other');
+    const other = project.settings.format === 'vertical' ? 'landscape' : 'vertical';
+    extra.hidden = !project.video_formats?.[other];
+    if (!extra.hidden) {
+      extra.href = project.video_formats[other];
+      extra.textContent = other === 'landscape' ? 'Descargar horizontal' : 'Descargar vertical';
+    }
     $('duration').textContent = number.format(project.video_seconds) + ' s, '
       + (project.settings.format === 'landscape' ? 'horizontal 16:9' : 'vertical 9:16');
   } else {
@@ -982,19 +1009,19 @@ function renderNextStep(project, version) {
   }
 
   actions.replaceChildren();
-  const auto = autoProjects().has(project.id);
+  const auto = project.settings.auto_produce || autoProjects().has(project.id);
   if (project.status === 'processing') {
     const { current } = progressOf(project);
     title.textContent = project.phase === 'voice' ? 'Grabando la narración' : project.phase === 'render' ? 'Produciendo el video' : steps[Math.min(current, 4)];
     message.textContent = auto
-      ? 'Producción sin pausas: deja esta página abierta y el paquete se completará solo.'
+      ? 'La producción continúa aunque cierres esta página. Puedes volver desde Mis proyectos.'
       : 'Este paso sigue en curso. Puedes salir y volver desde Mis proyectos.';
     return;
   }
   if (auto && project.status === 'pending' && ['script', 'narration'].includes(project.phase)) {
     title.textContent = project.phase === 'script' ? 'Guion listo; sigue la narración' : 'Narración lista; sigue el video';
     message.textContent = 'Producción sin pausas: continúo sin esperar tu revisión.';
-    autoAdvance(project, version);
+    if (!project.settings.auto_produce) autoAdvance(project, version);
     return;
   }
 
@@ -1058,7 +1085,7 @@ function renderProject(project, version) {
   if (badge.textContent !== label) badge.textContent = label;
   badge.dataset.status = project.status;
   $('original').hidden = false;
-  $('original-text').textContent = project.prompt;
+  $('original-text').textContent = project.prompt || project.explanation?.source_text || 'Ejercicio adjunto';
   $('original-attachments').hidden = project.attachments.length === 0;
   $('original-files').replaceChildren(...project.attachments.map((file) => node('li', file.name)));
   $('agent-turn').hidden = false;
@@ -1067,6 +1094,7 @@ function renderProject(project, version) {
   const pane = paneFromHash(project) || defaultPane(project);
   const paneChanged = !!previous && document.querySelector(`[data-pane="${pane}"]`)?.hidden;
   renderNav(project, pane);
+  workflow.render(project, project.settings.auto_produce || autoProjects().has(project.id));
   showStages(project);
   renderExplanation(project);
   // Keep practice selections intact while voice and video status updates arrive.
@@ -1099,7 +1127,7 @@ async function showProject(id, version, poll = false, previous = '') {
     if (!poll) $('project-heading').focus();
     if (project.status === 'processing') {
       const stamp = JSON.stringify(Object.fromEntries(
-        ['id', 'status', 'phase', 'stage', 'error', 'video_seconds', 'video_url', 'download_url', 'narration_url', 'clarification']
+        ['id', 'status', 'phase', 'stage', 'error', 'video_seconds', 'video_url', 'download_url', 'video_formats', 'narration_url', 'timeline', 'clarification']
           .map((key) => [key, project[key]]),
       ));
       clearTimeout(pollTimer);
@@ -1139,6 +1167,7 @@ function onRoute(moveFocus = true) {
   clearTimeout(pollTimer);
   window.scrollTo(0, 0);
   if (current !== 'project-view' || openedProject !== id) {
+    workflow.reset();
     clearMedia($('player'));
     $('project-action').replaceChildren();
     $('narration-slot').replaceChildren();
@@ -1148,6 +1177,8 @@ function onRoute(moveFocus = true) {
     openedProject = id;
     currentProject = null;
     shownDetails = new Set();
+    workflow.reset();
+    $('workflow').hidden = true;
     $('project-heading').textContent = 'Cargando proyecto…';
     $('project-date').textContent = '';
     $('project-status').textContent = '';

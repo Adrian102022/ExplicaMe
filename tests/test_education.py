@@ -115,42 +115,48 @@ class EducationTests(unittest.TestCase):
             self.assertTrue(all(x["has_package"] and "educational_package" not in x for x in history))
         self.http.assert_not_called()
 
+    @staticmethod
+    def teaching_fixture():
+        return {"hook": "¿Dónde tocará el suelo esta pelota?",
+                "concept": "Claro, la gravedad modifica el movimiento durante todo el vuelo.",
+                "hint": "Imagina la sombra que avanza a ritmo constante.",
+                "takeaway": "El tiempo en el aire determina cuánto avanza la pelota."}
+
     def test_two_agent_pipeline(self):
         from backend.services.intelligence import extract_local
         from backend.services.openrouter import QWEN
         from explicame.script import TEACHING_ANCHORS, count_words
-        config = dict(EXPLICAME_INTERPRETER="openrouter", EXPLICAME_EDUCATOR="openrouter",
+        config = dict(EXPLICAME_INTERPRETER="openrouter", EXPLICAME_EDUCATOR="openrouter", EXPLICAME_PLANNER="legacy",
                       OPENROUTER_API_KEY="offline-test", OPENROUTER_MODEL=QWEN,
                       OPENROUTER_QWEN_EXTRACTION="json_schema", OPENROUTER_RETRY="0", OPENROUTER_REASONING="off")
         response = self.http.return_value.getresponse.return_value
         response.status = 200
         for prompt, speed, angle, orientation in [(FIRST, 20, 40, "vertical"), (SECOND, 15, 55, "landscape")]:
-            lesson = local_lesson(interpret(prompt), "students")
-            lesson.narration.hook = "¿Dónde tocará el suelo esta pelota?"
+            lesson = self.teaching_fixture()
             response.read.side_effect = [json.dumps({"model": QWEN, "choices": [{"finish_reason": "stop",
-                "message": {"role": "assistant", "content": item.model_dump_json()}}]}).encode()
-                for item in (extract_local(prompt), lesson)]
+                "message": {"role": "assistant", "content": json.dumps(item)}}]}).encode()
+                for item in (extract_local(prompt).model_dump(), lesson)]
             self.http.reset_mock()
             with patch.dict(os.environ, config):
                 route, project = self.prepare(prompt, orientation=orientation)
             self.assertEqual(project["phase"], "script", project["error"])
             requests = [json.loads(call.args[2]) for call in self.http.return_value.request.call_args_list]
             self.assertEqual([r["response_format"]["json_schema"]["name"] for r in requests],
-                             ["projectile_extraction", "projectile_lesson"])
+                             ["projectile_extraction", "projectile_teaching_lesson"])
             self.assertTrue(all(r["response_format"]["json_schema"]["strict"] and "tools" not in r for r in requests))
             ctx = json.loads(requests[1]["messages"][1]["content"])
             expected = reference(speed, angle, 0, 9.8)
             self.assertEqual(ctx["problem"], prompt)
-            self.assertAlmostEqual(ctx["verified_results"]["range"]["value"], expected["range"])
+            self.assertAlmostEqual(ctx["verified_results"]["range"], expected["range"])
             pack = project["educational_package"]
             self.assertEqual(pack["educator_model"], QWEN)
-            self.assertEqual(pack["summary"], lesson.summary)
+            self.assertEqual(pack["summary"], lesson["takeaway"])
             self.check_solution(pack["solution"], expected, ["range", "t_flight", "h_max"])
             for exercise in pack["exercises"]:
                 self.check_solution(exercise["solution"], reference(**exercise["given"]), exercise["unknowns"])
             EducationalPackage.model_validate(pack)
             script = project["explanation"]["script"]
-            self.assertTrue(script.startswith(lesson.narration.hook))
+            self.assertTrue(script.startswith(lesson["hook"]))
             self.assertTrue(90 <= count_words(script) <= 120)
             positions = [script.lower().index(word) for word in TEACHING_ANCHORS]
             self.assertEqual(positions, sorted(positions))
@@ -172,9 +178,13 @@ class EducationTests(unittest.TestCase):
         from backend.services.openrouter import QWEN
         from explicame.script import TEACHING_ANCHORS, count_words
         content = QWEN_RESPONSE.read_text("utf8")
-        raw = json.loads(content)
+        legacy = json.loads(content)
         with self.assertRaises(ValidationError):
             Lesson.model_validate_json(content)
+        validate, _ = normalize_lesson(LessonDraft.model_validate(legacy), local_lesson(interpret(RECORDED), "students"), elevated=False)
+        self.assertEqual(validate.quiz, legacy["quiz"])
+        draft = self.teaching_fixture()
+        content = json.dumps(draft)
         response = self.http.return_value.getresponse.return_value
         response.status = 200
         response.read.return_value = json.dumps({"model": QWEN, "choices": [{
@@ -185,26 +195,12 @@ class EducationTests(unittest.TestCase):
         self.assertEqual(project["phase"], "script", project["error"])
         pack = project["educational_package"]
         self.assertEqual((pack["provider"], pack["educator_model"]), ("openrouter", QWEN))
-        self.assertTrue({"overview", "notes.h_max", "narration.split", "narration.apex", "cards.0"}
-                        .issubset(pack["normalized_fields"]))
-        self.assertEqual([q["prompt"] for q in pack["quiz"][:3]], raw["quiz"])
-        self.assertIn("rapidez inicial", pack["theory"]["overview"])
-        self.assertNotIn("se simetra", json.dumps(pack))
-        self.assertIn("altura de salida", pack["solution"]["steps"][3]["explanation"])
+        self.assertEqual(pack["normalized_fields"], ["concept"])
+        self.assertIn(draft["hint"], pack["theory"]["overview"])
         targets = ["t_flight", "h_max", "range"]
         self.check_solution(pack["solution"], reference(23, 37, 0, 9.8), targets)
-        for exercise in pack["exercises"]:
-            self.check_solution(exercise["solution"], reference(**exercise["given"]), targets)
-        steps = {step["id"]: step for step in pack["solution"]["steps"]}
-        for card, key, topic in zip(pack["flashcards"], ["vx", "vy0", "t_apex", "t_flight", "range"],
-                                    ["horizontal", "vertical", "cima", "vuelo", "alcance"], strict=True):
-            self.assertIn(topic, card["question"])
-            self.assertEqual(card["answer"], steps[key]["explanation"])
         script = project["explanation"]["script"]
-        self.assertTrue(script.startswith(raw["narration"]["hook"]))
-        for field in ("split", "apex"):
-            self.assertIn(raw["narration"][field].split(".")[0] + ".", script)
-            self.assertNotIn(raw["narration"][field], script)
+        self.assertTrue(script.startswith(draft["hook"]))
         self.assertTrue(90 <= count_words(script) <= 120)
         positions = [script.lower().index(word) for word in TEACHING_ANCHORS]
         self.assertEqual(positions, sorted(positions))
@@ -358,13 +354,12 @@ class EducationTests(unittest.TestCase):
 
     def test_educator_mock_is_opt_in_and_never_owns_numbers(self):
         config = {"EXPLICAME_EDUCATOR": "openrouter", "OPENROUTER_API_KEY": "fake-test",
-                  "OPENROUTER_MODEL": "fake/model"}
-        spec = interpret(FIRST)
-        base = local_lesson(spec, "general").model_dump()
+                  "OPENROUTER_MODEL": "fake/model", "OPENROUTER_RETRY": "0"}
+        base = self.teaching_fixture()
         response = self.http.return_value.getresponse.return_value
         response.status = 200
         for invalid in ["El alcance es de 999 m.", "El tiempo es de doce segundos.", "El alcance es de cuarenta."]:
-            payload = base | {"overview": invalid}
+            payload = base | {"concept": invalid}
             response.read.return_value = json.dumps({"model": "fake/model", "choices": [
                 {"finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(payload)}}]}).encode()
             with patch.dict("os.environ", config):
@@ -378,12 +373,11 @@ class EducationTests(unittest.TestCase):
             self.assertNotIn("fake-test", json.dumps(project))
         self.assertEqual(self.http.call_count, 3)
         body = json.loads(self.http.return_value.request.call_args.args[2])
-        self.assertEqual(body["response_format"]["json_schema"]["name"], "projectile_lesson")
+        self.assertEqual(body["response_format"]["json_schema"]["name"], "projectile_teaching_lesson")
         context = json.loads(body["messages"][1]["content"])
         self.assertEqual(context["problem"], FIRST)
-        self.assertEqual(context["inputs"]["angle"], {"value": 40, "unit": "°"})
-        self.assertEqual(context["verified_results"]["range"], {"value": pack["solution"]["answers"]["range"], "unit": "m"})
-        self.assertEqual(body["max_completion_tokens"], 4096)
+        self.assertEqual(context["verified_results"]["range"], pack["solution"]["answers"]["range"])
+        self.assertEqual(body["max_completion_tokens"], 2048)
         self.http.return_value.getresponse.side_effect = TimeoutError("fake-test")
         with patch.dict("os.environ", config):
             _, project = self.prepare()

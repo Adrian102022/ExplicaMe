@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from explicame.config import ROOT
-from backend.api.projects import router
+from backend.api.projects import FormError, router
 from backend.services.store import Store
 from backend.services.uploads import REQUEST_LIMIT
 
@@ -82,8 +82,8 @@ def create_app(data_root: Path | None = None):
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request, exc):
         message = exc.detail
-        if exc.status_code == 400:
-            message = "Revisa los campos y los archivos adjuntos. Puedes cargar hasta cuatro archivos."
+        if exc.status_code == 400 and not isinstance(exc, FormError):
+            message = "No se pudo leer la solicitud. Recarga la página e inténtalo de nuevo."
         elif message == "Not Found":
             message = "No encontramos esta página."
         return JSONResponse({"detail": message}, status_code=exc.status_code, headers=exc.headers)

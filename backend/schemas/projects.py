@@ -15,7 +15,8 @@ class Action(StrEnum):
 
 
 class Settings(BaseModel):
-    subject: str = Field(default="auto", pattern=r"^(auto|physics|math)$")
+    auto_produce: bool = False
+    subject: str = Field(default="auto", pattern=r"^(auto|physics|math|chemistry)$")
     level: str = Field(default="auto", pattern=r"^(auto|primary|secondary|high|university)$")
     audience: str = Field(default="students", pattern=r"^(students|general|advanced)$")
     format: str = Field(default="vertical", pattern=r"^(vertical|landscape)$")
@@ -23,7 +24,7 @@ class Settings(BaseModel):
 
 
 class ProjectInput(Settings):
-    prompt: str = Field(min_length=3, max_length=4000)
+    prompt: str = Field(max_length=4000)
 
     @field_validator("prompt", mode="before")
     @classmethod
@@ -46,7 +47,9 @@ class ProjectStatus(BaseModel):
     video_seconds: float | None
     video_url: str | None
     download_url: str | None
+    video_formats: dict[str, str] = Field(default_factory=dict)
     narration_url: str | None
+    timeline: dict = {}
     clarification: Clarification | None = None
 
 

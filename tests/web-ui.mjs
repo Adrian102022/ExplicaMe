@@ -37,7 +37,7 @@ try {
     const pairs = await page.evaluate(() => {
       const styles = getComputedStyle(document.documentElement);
       const pairs = [['--ink', '--paper'], ['--ink-2', '--paper'], ['--ink-2', '--sheet'], ['--ink-2', '--wash'],
-        ['--olive', '--paper'], ['--olive', '--sheet'], ['--on-forest', '--forest'], ['--forest', '--forest-soft'],
+        ['--olive', '--paper'], ['--olive', '--sheet'], ['--on-forest', '--fill'], ['--on-forest', '--fill-hover'], ['--forest', '--forest-soft'],
         ['--ink-blue', '--sheet'], ['--error', '--error-bg'], ['--warning', '--warning-bg'], ['--success', '--success-bg']];
       const luminance = (name) => {
         const value = styles.getPropertyValue(name).trim().slice(1);
@@ -79,6 +79,8 @@ try {
   await page.locator('#settings-toggle').click();
   assert(await page.getByRole('radio', { name: 'Vertical 9:16' }).isChecked());
   assert(await page.getByRole('radio', { name: 'Estudiantes' }).isChecked());
+  assert(await page.getByRole('radio', { name: 'Producir sin pausas' }).isChecked());
+  await page.getByRole('radio', { name: 'Revisar guion y voz' }).check();
   await page.getByRole('radio', { name: 'Público general' }).check();
   assert.match(await page.locator('#pref-summary').textContent(), /^Público general, video vertical/);
 
@@ -96,7 +98,27 @@ try {
     await page.getByRole('button', { name: 'Crear mi experiencia de aprendizaje' }).click();
     await page.waitForURL('**/#proyecto/*');
     await page.getByRole('heading', { name: 'Revisa el guion' }).waitFor();
-    await page.getByRole('heading', { name: 'Bitácora de producción' }).waitFor();
+    // Workflow visual: cada tarjeta refleja una etapa real del backend.
+    await page.getByRole('heading', { name: 'Cómo se produce tu explicación' }).waitFor();
+    const wf = page.locator('#workflow');
+    for (const key of ['receive', 'interpret', 'tool', 'solve', 'verify', 'teach', 'materials', 'script']) {
+      await wf.locator(`[data-key="${key}"][data-state="done"]`).waitFor();
+    }
+    await wf.locator('[data-key="review_script"][data-state="waiting"]').waitFor();
+    for (const key of ['voice', 'render', 'package']) await wf.locator(`[data-key="${key}"][data-state="pending"]`).waitFor();
+    assert.ok(await page.locator('.wf-wires g[data-state="done"]').count() >= 7);
+    const project = await (await page.request.get(url + '/api/projects/' + new URL(page.url()).hash.split('/')[1])).json();
+    assert.deepEqual(Object.keys(project.timeline), ['interpret', 'solve', 'verify', 'teach', 'materials', 'script', 'save_package']);
+    await wf.locator('[data-key="verify"] .wf-card').click();
+    const panel = page.getByRole('dialog', { name: 'Verificación' });
+    await panel.getByText('Ecuaciones de vuelo').waitFor();
+    await panel.getByText('Tiempo de ejecución').waitFor();
+    assert.equal(await panel.locator('details.wf-tech').evaluate((d) => d.open), false);
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-key]')?.dataset.key), 'verify');
+    // La bitácora se conserva en «Detalles de producción».
+    await page.locator('.production-details').evaluate((d) => { d.open = true; });
     await page.locator('#stages [data-task="verify"]').getByText('6 comprobaciones superadas.').waitFor();
     assert.match(await page.locator('#project-heading').textContent(), launch);
     assert.equal(await page.locator('#result').isVisible(), false);
@@ -191,6 +213,11 @@ try {
     const projectId = new URL(page.url()).hash.split('/')[1];
     const saved = await (await page.request.get(url + '/api/projects/' + projectId)).json();
     assert.equal(saved.status, 'completed');
+    await page.goto(url + '/#proyecto/' + projectId + '/produccion');
+    await page.locator('#workflow [data-key="package"][data-state="done"]').waitFor();
+    assert.equal(await page.locator('#workflow .wf-node:not([data-state="done"])').count(), 0);
+    for (const key of ['voice', 'render', 'save_video']) assert.equal(saved.timeline[key].state, 'done');
+    await page.goto(url + '/#proyecto/' + projectId + '/video');
     assert.equal(saved.educational_package.exercises.length, 5);
     assert.equal(saved.educational_package.solution.answers.range, saved.explanation.calculation.results.range);
     assert.deepEqual(metadata.streams.map((stream) => stream.codec_type).sort(), ['audio', 'video']);
@@ -207,7 +234,7 @@ try {
   await page.locator('#settings-toggle').click();
   await page.getByRole('radio', { name: 'Horizontal 16:9' }).check();
   // Sin pausas solo cuando se produce el video: así la prueba rápida no deja renders en marcha.
-  if (renderVideo) await page.getByRole('radio', { name: 'Producir sin pausas' }).check();
+  await page.getByRole('radio', { name: renderVideo ? 'Producir sin pausas' : 'Revisar guion y voz' }).check();
   await page.getByRole('button', { name: 'Crear mi experiencia de aprendizaje' }).click();
   await page.waitForURL('**/#proyecto/*');
   const pausedUrl = page.url();

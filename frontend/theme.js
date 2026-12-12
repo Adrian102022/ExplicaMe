@@ -12,7 +12,7 @@
   function apply() {
     const theme = preference || (system.matches ? 'dark' : 'light');
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#121a16' : '#f1f1e8';
+    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0b0b10' : '#f1f1e8';
     document.getElementById('theme-toggle')?.setAttribute('aria-pressed', String(theme === 'dark'));
   }
 

@@ -14,7 +14,7 @@ from explicame.config import ENGINE_DIR, ROOT, TEMPLATE
 from explicame.verification import VerificationError
 from explicame.video_input import build_job, scene_plan
 
-from backend.academy import coordinator
+from backend.academy import coordinator, scientific
 from backend.academy.concepts import build_concept
 from backend.academy.contracts import Plan
 from backend.academy.lessons import build_study
@@ -22,6 +22,9 @@ from backend.academy.studio import studio_report
 from backend.schemas.projects import Action
 from backend.services.education import build_package
 from backend.services.openrouter import InterpretationError, media_environment
+from backend.services import voice
+from backend.services.intake import problem_input
+from backend.services.timeline import inline, recording, step
 
 logger = logging.getLogger(__name__)
 media_lock = Lock()
@@ -36,14 +39,49 @@ def render_plan(settings):
             "size": [1280, 720] if settings["format"] == "landscape" else [540, 960]}
 
 
+GIVEN_LABELS = {"speed": "Rapidez inicial", "angle": "Ángulo de lanzamiento", "height": "Altura inicial",
+                "gravity": "Gravedad"}
+
+
+def interpretation_info(spec):
+    """What the interpreter returned, in plain values the workflow panel can show."""
+    data = spec.model_dump(mode="json")
+    if isinstance(spec, Plan):
+        given = [{"label": d["label"], "value": d["value"], "unit": d.get("unit"), "source": d.get("source")}
+                 for key,d in data["inputs"].items() if key != "target"]
+        tool = coordinator.REGISTRY.get(spec.tool)
+        title = tool.title if tool else spec.topic
+    else:
+        given = [{"label": GIVEN_LABELS[name], "value": data[name]["value"], "unit": data[name]["unit"],
+                  "source": data[name]["source"]} for name in GIVEN_LABELS if data.get(name)]
+        title = "Tiro parabólico"
+    return {"interpreter": data["interpreter"], "model": data.get("interpreter_model"), "tool": data["tool"],
+            "tool_title": title, "inputs": given, "unknowns": data["unknowns"],
+            **({"discipline": data["discipline"]} if data.get("discipline") else {}),
+            **({"topic": data["topic"], "method": data["method"]} if data.get("method") else {})}
+
+
 def prepare(store, project_id, row, job):
     store.progress(project_id, 0)
     settings = json.loads(row["settings"])
+    cache = job / "source-problem.json"
+    prompt, sources = row["prompt"], []
     try:
         if row["interpretation"]:
             spec = coordinator.restore(row["interpretation"])
+            if cache.is_file():
+                source = json.loads(cache.read_text("utf8"))
+                prompt, sources = source["text"], source["sources"]
         else:
-            spec = coordinator.plan(row["prompt"], settings)
+            with step("interpret") as info:
+                prompt, images, sources = problem_input(prompt, json.loads(row["attachments"]), job.parent,
+                    allow_vision=os.getenv("EXPLICAME_VISION") == "1" and os.getenv("EXPLICAME_INTERPRETER") == "openrouter")
+                info.update(sources=sources)
+                spec = coordinator.plan(prompt, settings, images=images, diagnostics=info)
+                info.update(interpretation_info(spec))
+                if sources:
+                    job.mkdir(exist_ok=True)
+                    cache.write_text(json.dumps({"text":prompt,"sources":sources},ensure_ascii=False),"utf8")
             store.interpreted(project_id, spec)
     except InterpretationError as error:
         raise WorkflowError(str(error)) from None
@@ -65,18 +103,22 @@ def prepare(store, project_id, row, job):
     try:
         if isinstance(spec, Plan) and spec.tool in coordinator.CONCEPTS:
             audience = coordinator.LEVELS[spec.level]
-            package, script, visual, shots = build_concept(spec, row["prompt"], audience)
+            with step("teach") as info:
+                package, script, visual, shots = build_concept(spec, prompt, audience)
+                info.update(provider="openrouter", model=getattr(package, "educator_model", None))
+            inline("materials", within="teach")
             topic = package.topic
             launch = "Explicación conceptual"
             results = {}
             solution = {"inputs": {}, "results": {}, "steps": []}
             template = TEMPLATE.with_name("escena-estudio.html")
         elif isinstance(spec, Plan):
-            tool = coordinator.REGISTRY[spec.tool]
-            package, script = build_study(spec, tool, solution, row["prompt"])
-            topic = tool.title
-            launch = " · ".join(str(item.value) + (" " + item.unit if item.unit else "")
-                                for item in spec.inputs.values() if item.source != "supuesto")[:90]
+            tool = scientific.tool_for_plan(spec) if spec.tool == coordinator.GENERAL else coordinator.REGISTRY[spec.tool]
+            package, script = build_study(spec, tool, solution, prompt, recovery_dir=job)
+            topic = spec.topic or tool.title
+            launch = (" · ".join(str(item.value) + (" " + item.unit if item.unit else "")
+                                 for item in spec.inputs.values() if item.source != "supuesto")[:90]
+                      or topic[:90])
             results = solution.answers
             visual, shots = study_visual(spec, solution, script)
             solution = {"inputs": visual["inputs"], "results": results,
@@ -87,7 +129,7 @@ def prepare(store, project_id, row, job):
             level = settings.get("level", "auto")
             audience = {"primary": "general", "secondary": "students", "high": "students",
                         "university": "advanced"}.get(level, settings["audience"])
-            package, script = build_package(spec, solution, report, audience, row["prompt"])
+            package, script = build_package(spec, solution, report, audience, prompt, recovery_dir=job)
             topic = "Tiro parabólico"
             launch = f"{spec.speed.value:g} m/s a {spec.angle.value:g}°"
             results = {key: round(solution["results"][key], 2) or solution["results"][key]
@@ -99,36 +141,53 @@ def prepare(store, project_id, row, job):
         raise WorkflowError(str(error)) from None
     except (ValueError, ArithmeticError):
         raise WorkflowError("No se pudieron validar los materiales de estudio. Revisa los datos e inténtalo de nuevo.") from None
-    production = {
-        "topic": topic,
-        "studio": studio_report(script, shots, topic, audience),
-        "problem_spec": spec.model_dump(),
-        "verification": report,
-        "scene_plan": shots,
-        "narration": {"mode": "windows_sapi_rehearsal", "source": "voz.txt"},
-        "render": render_plan(settings),
-    }
-    build_job(job, row["prompt"], solution, script, template, production=production, visual=visual)
-    store.prepared(project_id, production | {
-        "launch": launch,
-        "script": script["text"],
-        "results": results,
-        "calculation": {"results": solution["results"], "steps": solution["steps"]},
-        "scenes": [shot["description"] for shot in shots],
-    }, package)
+    with step("script") as info:
+        production = {
+            "topic": topic,
+            "studio": studio_report(script, shots, topic, audience),
+            "problem_spec": spec.model_dump(),
+            "verification": report,
+            "scene_plan": shots,
+            "narration": {"mode": "elevenlabs" if voice.provider() == "elevenlabs" else "windows_sapi_rehearsal",
+                          "source": "voz.txt"},
+            "render": render_plan(settings),
+            **({"input_sources": sources, "source_text": prompt} if sources else {}),
+        }
+        build_job(job, prompt, solution, script, template, production=production, visual=visual)
+        info.update(scenes=len(shots), words=production["studio"].get("words"),
+                    rhythm=production["studio"].get("rhythm_source"))
+    with step("save_package"):
+        store.prepared(project_id, production | {
+            "launch": launch,
+            "script": script["text"],
+            "results": results,
+            "calculation": {"results": solution["results"], "steps": solution["steps"]},
+            "scenes": [shot["description"] for shot in shots],
+        }, package)
 
 
 def study_visual(spec, solution, script):
-    inputs = {k: d.value for k, d in spec.inputs.items()}
+    inputs = {k: d.value for k, d in spec.inputs.items() if k != "target"}
     frames = [{"title": s.title, "formula": s.formula, "operation": s.substitution, "answer": s.display}
               for s in solution.steps]
     motion = spec.tool.startswith("horizontal")
     visual = {"title": spec.topic, "motion": motion, "inputs": inputs, "frames": frames,
               "anchors": script["anchors"], "answers": [s.display for s in solution.final()]}
+    if spec.tool == "force":
+        visual["force"] = solution.answers["force"]
+    if spec.tool == "fall":
+        visual["fall"] = True
+        visual["title"] = "Caída libre"
+        visual["duration"] = math.sqrt(2 * inputs["height"] / inputs["gravity"])
+    if spec.tool in ("ohm_relation", "ohm"):
+        visual["circuit"] = True
+        visual["circuit_formula"] = solution.final()[0].formula
     if motion:
         visual["duration"] = inputs.get("time") or solution.answers["flight"]
     labels = (["Avance horizontal", "Distancia recorrida", "Caída vertical", "Efecto de la gravedad", "Desplazamientos"]
               if motion else ["Datos iniciales", "Operaciones paso a paso", "Detalle de la fórmula", "Comprobación", "Resultado"])
+    if spec.tool == "fall" and spec.inputs["target"].value == "impact_time":
+        labels = ["Altura de partida", "Descenso acelerado", "Tiempo al cuadrado", "Raíz positiva", "Llegada al suelo"]
     shots = [{"anchor": anchor, "description": label, "variables": inputs if i == 0 else solution.answers}
              for i, (anchor, label) in enumerate(zip(script["anchors"], labels, strict=True))]
     return visual, shots
@@ -153,6 +212,11 @@ def inspect_video(path):
 
 
 def prepare_voice(job, log):
+    try:
+        if voice.provider() == "elevenlabs":
+            return voice.synthesize(job, log)
+    except voice.VoiceError as error:
+        raise WorkflowError(str(error)) from None
     if sys.platform != "win32" or not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise WorkflowError("La narración de ensayo requiere la voz en español de Windows y las herramientas locales de video.")
     checked(
@@ -162,6 +226,7 @@ def prepare_voice(job, log):
     )
     if not (job / "voz" / "voz.wav").is_file():
         raise WorkflowError("No se pudo guardar la narración de ensayo.")
+    return {"provider": "sapi", "model": "Helena"}
 
 
 def produce_video(job, folder, settings, log):
@@ -189,27 +254,45 @@ def produce_video(job, folder, settings, log):
         raise WorkflowError("El video salió con un tamaño inesperado. Vuelve a producirlo.")
     outputs = folder / "videos"
     outputs.mkdir(exist_ok=True)
-    key = uuid4().hex
-    target = outputs / f"{key}.mp4"
-    if plan["format"] == "landscape":
+    key = uuid4().hex + "-dual"
+    primary, alternate = outputs / f"{key}.mp4", outputs / f"{key}-alt.mp4"
+    landscape_first = plan["format"] == "landscape"
+    landscape, vertical = (primary, alternate) if landscape_first else (alternate, primary)
+    try:
+        shutil.copyfile(source, vertical)
         checked(
             ["ffmpeg", "-v", "error", "-y", "-i", str(source), "-vf",
              "scale=-2:720,pad=1280:720:(ow-iw)/2:0:color=0x172920,setsar=1",
-             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", str(target)],
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", str(landscape)],
             log, timeout=120,
         )
-    else:
-        shutil.copyfile(source, target)
-    seconds, width, height = inspect_video(target)
-    if [width, height] != plan["size"]:
-        raise WorkflowError("El video salió con un tamaño inesperado. Vuelve a producirlo.")
+        seconds, w_v, h_v = inspect_video(vertical)
+        landscape_seconds, w_h, h_h = inspect_video(landscape)
+        if (w_v, h_v, w_h, h_h) != (540, 960, 1280, 720) or abs(seconds - landscape_seconds) > .1:
+            raise WorkflowError("Los dos formatos no pasaron la validación. Puedes volver a producir el video.")
+    except Exception:
+        primary.unlink(missing_ok=True)
+        alternate.unlink(missing_ok=True)
+        raise
     return key, seconds
 
 
 def process(store, project_id, action):
     folder = store.folder(project_id)
     job = folder / "engine"
-    row = store.get(project_id)
+    with recording(store, project_id):
+        while True:
+            row = store.get(project_id)
+            run(store, project_id, action, row, folder, job)
+            row = store.get(project_id)
+            if not json.loads(row["settings"]).get("auto_produce") or row["status"] != "pending":
+                return
+            action = {"script": Action.VOICE, "narration": Action.RENDER}.get(row["phase"])
+            if not action or not store.claim(project_id, action):
+                return
+
+
+def run(store, project_id, action, row, folder, job):
     try:
         if action == Action.PREPARE:
             prepare(store, project_id, row, job)
@@ -217,18 +300,26 @@ def process(store, project_id, action):
         # Chrome and FFmpeg share local compute resources.
         with media_lock, (folder / f"{action}.log").open("wb") as log:
             if action == Action.VOICE:
-                prepare_voice(job, log)
+                with step("voice") as info:
+                    details = prepare_voice(job, log)
+                    if details:
+                        info.update(details)
                 store.narrated(project_id)
             else:
-                key, seconds = produce_video(job, folder, json.loads(row["settings"]), log)
-                store.completed(project_id, key, seconds)
+                with step("render") as info:
+                    key, seconds = produce_video(job, folder, json.loads(row["settings"]), log)
+                    info.update(seconds=round(seconds, 2), size=render_plan(json.loads(row["settings"]))["size"],
+                                formats=["vertical", "landscape"])
+                with step("save_video"):
+                    store.completed(project_id, key, seconds)
     except WorkflowError as exc:
-        store.failed(project_id, str(exc))
+        preserved = (" El paquete educativo y los cálculos siguen disponibles." if action != Action.PREPARE else "")
+        store.failed(project_id, str(exc) + preserved)
     except Exception:
         logger.exception("Falló la etapa %s del proyecto %s", action, project_id)
         messages = {
             Action.PREPARE: "Ocurrió un error al preparar la explicación. Inténtalo de nuevo.",
-            Action.VOICE: "No se pudo generar el audio. Revisa que la voz Helena en español esté instalada en Windows.",
-            Action.RENDER: "No se pudo terminar el video. Revisa la configuración local y vuelve a intentarlo.",
+            Action.VOICE: "No se pudo generar el audio. El paquete sigue disponible. Revisa la voz Helena de Windows.",
+            Action.RENDER: "No se pudo terminar el video. El paquete y la narración siguen disponibles.",
         }
         store.failed(project_id, messages[action])

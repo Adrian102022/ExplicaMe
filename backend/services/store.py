@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from backend.academy.coordinator import next_question, restore
+from backend.services.timeline import ORDER
 
 
 class Store:
@@ -39,6 +40,8 @@ class Store:
                 db.execute("ALTER TABLE projects ADD COLUMN interpretation TEXT")
             if "educational_package" not in columns:
                 db.execute("ALTER TABLE projects ADD COLUMN educational_package TEXT")
+            if "timeline" not in columns:
+                db.execute("ALTER TABLE projects ADD COLUMN timeline TEXT")
             db.execute("""UPDATE projects SET status = 'failed', error = ?
                           WHERE status = 'processing'""",
                        ("Se interrumpió el procesamiento. Puedes volver a intentarlo.",))
@@ -57,7 +60,7 @@ class Store:
     def list(self):
         with self.connection() as db:
             return db.execute("""SELECT id, title, topic, created_at, settings, status, phase, stage, error,
-                               video_key, video_seconds, interpretation,
+                               video_key, video_seconds, interpretation, timeline,
                                educational_package IS NOT NULL AS has_package
                                FROM projects ORDER BY created_at DESC""").fetchall()
 
@@ -78,6 +81,20 @@ class Store:
     def progress(self, project_id, stage):
         with self.connection() as db:
             db.execute("UPDATE projects SET stage = ? WHERE id = ?", (stage, project_id))
+
+    def record_step(self, project_id, key, entry):
+        # Only the worker that claimed the project writes here, one step at a time.
+        with self.connection() as db:
+            raw = db.execute("SELECT timeline FROM projects WHERE id = ?", (project_id,)).fetchone()["timeline"]
+            timeline = json.loads(raw) if raw else {}
+            if entry["state"] in ("running", "skipped") or entry.get("inline"):
+                for later in ORDER[ORDER.index(key) + 1:]:
+                    timeline.pop(later, None)
+                timeline[key] = entry
+            else:
+                timeline[key] = timeline.get(key, {}) | entry
+            db.execute("UPDATE projects SET timeline = ? WHERE id = ?",
+                       (json.dumps(timeline, ensure_ascii=False, allow_nan=False), project_id))
 
     def interpreted(self, project_id, spec):
         with self.connection() as db:
@@ -120,6 +137,11 @@ def present(row, *, detail=False):
     record = dict(row)
     prefix = f"/api/projects/{row['id']}"
     has_video = bool(row["video_key"])
+    selected = json.loads(row["settings"]).get("format", "vertical")
+    alternate = "vertical" if selected == "landscape" else "landscape"
+    formats = {selected: f"{prefix}/download"} if has_video else {}
+    if has_video and row["video_key"].endswith("-dual"):
+        formats[alternate] = f"{prefix}/download?format={alternate}"
     clarification = None
     if row["phase"] == "clarification":
         clarification = next_question(restore(row["interpretation"]))
@@ -132,9 +154,11 @@ def present(row, *, detail=False):
         )
     record.update(
         settings=json.loads(row["settings"]),
+        timeline=json.loads(row["timeline"]) if row["timeline"] else {},
         clarification=clarification,
         video_url=f"{prefix}/video?v={row['video_key']}" if has_video else None,
         download_url=f"{prefix}/download" if has_video else None,
+        video_formats=formats,
         narration_url=f"{prefix}/narration" if row["phase"] in {"narration", "render", "complete"} else None,
     )
     return record

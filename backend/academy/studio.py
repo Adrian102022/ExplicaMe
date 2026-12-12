@@ -8,6 +8,7 @@ import sys
 
 from explicame.config import ENGINE_DIR
 from explicame.script import count_words, validated_script
+from explicame.spanish import numero
 from backend.services.openrouter import media_environment
 
 STUDIO = Path(os.environ.get("EXPLICAME_STUDIO", Path.home() / ".agents/skills/content-studio-pro"))
@@ -64,12 +65,52 @@ def studio_report(script, shots, title, level):
             "voice": "Windows SAPI · ensayo local"}
 
 
+def fall_script(spec, solution, copy):
+    def say(value):
+        if 0.01 <= value < 999.99 and round(value, 2) == value:
+            return numero(value, 0 if value.is_integer() else 1 if round(value,1) == value else 2)
+        return str(value).replace(".", ",")
+
+    height = say(spec.inputs["height"].value)
+    gravity = say(spec.inputs["gravity"].value)
+    t = solution.answers["answer"]
+    duration = say(round(t,2) if t >= .01 else t)
+    parts = [
+        copy["hook"],
+        f"Soltamos el objeto desde una altura de {height} metros.",
+        "Parte del reposo y despreciamos la resistencia del aire.",
+        copy["concept"].rstrip(".") + ".",
+        "Mira el descenso. En intervalos iguales, el objeto recorre distancias cada vez mayores.",
+        f"Usamos una aceleración de {gravity} metros por segundo al cuadrado.",
+        "Para despejar el tiempo, duplicamos la altura y dividimos entre esa aceleración.",
+        "Tomamos la raíz positiva porque medimos el tiempo transcurrido.",
+        f"El objeto toca el suelo en aproximadamente {duration} segundos.",
+    ]
+    if count_words(" ".join(parts)) > 120:
+        parts[4] = "Mira el descenso."
+    if count_words(" ".join(parts)) > 120:
+        parts[7] = "Tomamos la raíz positiva."
+    if count_words(" ".join(parts)) > 120:
+        first_sentence = re.split(r"(?<=[.?!])\s+", copy["concept"].strip(), maxsplit=1)[0]
+        parts[3] = first_sentence.rstrip(".") + "."
+    if count_words(" ".join(parts)) > 120:
+        parts[3] = "Desde el reposo, el descenso crece con el cuadrado del tiempo."
+    if count_words(" ".join(parts)) < 90:
+        parts.insert(5, "Observa cómo aumenta la separación entre las marcas de posición.")
+    if count_words(" ".join(parts)) < 90:
+        parts.insert(5, "Cada marca representa el mismo intervalo de tiempo que la anterior.")
+    return validated_script(" ".join(parts), ["soltamos el objeto", "mira el descenso", "para despejar",
+                                                "tomamos la raíz", "el objeto toca"])
+
+
 def lesson_script(spec, tool, solution, copy):
     # The anchors are part of the script, shared with the renderer.
     intro = {"primary": "Piensa en un dibujo y sigue los datos con el dedo.",
              "secondary": "Separa lo que conoces de lo que tienes que encontrar.",
              "high": "Antes de hacer operaciones, identifica qué cantidad buscas y qué datos tienes.",
              "university": "Identifica las hipótesis del modelo y el dominio de la operación."}[spec.level]
+    if tool.key == "fall" and spec.inputs["target"].value == "impact_time":
+        return fall_script(spec, solution, copy)
     if tool.key.startswith("horizontal"):
         vals = {s.id: s.display.replace("m/s", "metros por segundo").replace(".", ",") for s in solution.steps}
         moment = tool.key == "horizontal_time"
@@ -90,7 +131,9 @@ def lesson_script(spec, tool, solution, copy):
                 f"Compara las distancias. {end}")
         anchors = ["avance horizontal", "multiplica esa", "caída vertical", "gravedad cambia", "compara las"]
     else:
-        result = solution.final()[-1].display
+        last = solution.final()[-1]
+        result = (f"{last.value:.6g} {last.unit}".strip() if isinstance(last.value,float) and abs(last.value)>0.001
+                  else last.display)
         readout = spoken(result)
         if len(readout.split()) > 17 or len(result) > 55:
             readout = "la expresión exacta que ves en pantalla"
@@ -101,18 +144,43 @@ def lesson_script(spec, tool, solution, copy):
                   "Comprueba el cálculo.", solution.checks[-1] + ".",
                   f"El resultado es {readout}.",
                   "Intenta resolver un ejercicio parecido antes de mirar la respuesta."]
-        if count_words(" ".join(pieces)) < 90:
-            pieces.insert(5, "Puedes pausar el video y resolver este paso en tu cuaderno.")
+        # Trim or pad safely so dynamic generalist topics always stay in the 90-120 word window
+        # while keeping every scene anchor intact.
         if count_words(" ".join(pieces)) > 120:
-            pieces.remove("Cada línea conserva los datos del paso anterior.")
-        text = " ".join(pieces)
+            pieces[5] = ""
+        if count_words(" ".join(pieces)) > 120:
+            pieces[11] = "Practica con un ejercicio parecido."
+        if count_words(" ".join(pieces)) > 120:
+            pieces[9] = "Python verifica cada resultado."
+        if count_words(" ".join(pieces)) > 120:
+            pieces[3] = " ".join(tool.principle.split()[:14]).rstrip(",;:") + "."
+        if count_words(" ".join(pieces)) > 120:
+            pieces[7] = " ".join(tool.mistake.split()[:12]).rstrip(",;:") + "."
+        pads = [
+            "Puedes pausar el video y resolver este paso en tu cuaderno.",
+            "Revisa cada unidad y cada signo mientras sigues el desarrollo paso a paso.",
+            "Compara tus pasos intermedios con los resultados verificados que aparecen en pantalla.",
+        ]
+        for pad in pads:
+            if count_words(" ".join(p for p in pieces if p)) >= 90:
+                break
+            pieces.insert(5, pad)
+        text = " ".join(p for p in pieces if p)
         anchors = ["observa los", "sigue la operación", "fíjate en", "comprueba el", "el resultado es"]
     return validated_script(text, anchors)
 
 
 def spoken(text):
-    for unit, words in {"m": "metros", "V": "voltios", "J": "julios", "N": "newtons"}.items():
+    for unit, words in {
+        "m/s²": "metros por segundo al cuadrado", "m/s": "metros por segundo",
+        "m³": "metros cúbicos", "m²": "metros cuadrados",
+        "Pa": "pascales", "Hz": "hercios", "mol": "moles", "rad": "radianes",
+        "m": "metros", "V": "voltios", "J": "julios", "N": "newtons", "A": "amperios",
+        "Ω": "ohmios", "s": "segundos", "W": "vatios", "K": "kelvin", "C": "coulombs",
+        "F": "faradios", "°": "grados",
+    }.items():
         if text.endswith(" " + unit):
-            text = text[:-1] + words
-    return (text.replace(".", ",").replace("^", " elevado a ").replace("/", " entre ")
+            text = text[:-len(unit)] + words
+            break
+    return (text.replace("; ", " y ").replace(".", ",").replace("^", " elevado a ").replace("/", " entre ")
             .replace("x", " equis ").replace("+", " más ").replace("-", " menos ").replace(" C", " la constante"))

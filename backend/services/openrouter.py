@@ -4,18 +4,82 @@ import logging
 import os
 import re
 import time
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
+from pathlib import Path
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pydantic import ValidationError
 
 from backend.schemas.intelligence import Extraction
 
 HOST = "openrouter.ai"
 QWEN = "qwen/qwen4-35b-a3b"
+BACKUP = "openai/gpt-4.1-mini"
+TEACHING_TOKENS = 2048
 PATH = "/api/v1/chat/completions"
 TIMEOUT_SECONDS = 18
 MAX_COMPLETION_TOKENS = 500
 MAX_RESPONSE_BYTES = 48 * 1024
 slots = BoundedSemaphore(2)
 logger = logging.getLogger(__name__)
+_budget_lock = Lock()
+_attempts = 0
+_reserved = 0.0
+_cost = 0.0
+_reservation = 0.008
+_receipts = ContextVar("openrouter_receipts", default=None)
+
+
+@contextmanager
+def collect_calls():
+    calls = []
+    token = _receipts.set(calls)
+    try:
+        yield calls
+    finally:
+        _receipts.reset(token)
+
+
+def reserve_request(request, encoded):
+    """Optional hard guard for a controlled run. Reserve even if billing is unknown."""
+    global _attempts, _reserved, _cost
+    limit = os.getenv("EXPLICAME_INFERENCE_LIMIT")
+    if limit is None:
+        return False
+    with _budget_lock:
+        audit = os.getenv("EXPLICAME_INFERENCE_LOG")
+        if not _attempts and audit and Path(audit).is_file():
+            try:
+                with Path(audit).open(encoding="utf-8") as source:
+                    for line in source:
+                        receipt = json.loads(line)
+                        _attempts += 1
+                        _cost += receipt.get("cost", _reservation)
+            except (OSError, ValueError, TypeError):
+                raise InterpretationError("No se pudo comprobar el presupuesto de la prueba.") from None
+        if (_attempts >= int(limit) or _cost + _reserved + _reservation > .05
+                or len(encoded) > 11000 or request["max_completion_tokens"] > TEACHING_TOKENS
+                or request["model"] not in {QWEN, BACKUP}):
+            raise InterpretationError("Se alcanzó el límite de la prueba de IA.")
+        _attempts += 1
+        _reserved += _reservation
+    return True
+
+
+def record_request(receipt, reserved):
+    if (calls := _receipts.get()) is not None:
+        calls.append(receipt)
+    global _reserved, _cost
+    if reserved:
+        with _budget_lock:
+            _reserved -= _reservation
+            # A dropped connection without a usage record may have been billed.
+            _cost += receipt.get("cost", _reservation)
+            receipt["requests_used"] = _attempts
+            receipt["budget_used_or_reserved"] = round(_cost + _reserved, 9)
+    if path := os.getenv("EXPLICAME_INFERENCE_LOG"):
+        with _budget_lock, Path(path).open("a", encoding="utf-8") as audit:
+            audit.write(json.dumps(receipt, allow_nan=False) + "\n")
 
 INSTRUCTIONS = """Interpreta enunciados de tiro parabólico en 2D, con gravedad constante,
 sin arrastre ni propulsión y aterrizaje sobre suelo horizontal a y=0.
@@ -62,7 +126,24 @@ def credentials(mode):
 
 
 def media_environment():
-    return {k: v for k, v in os.environ.items() if not k.upper().startswith("OPENROUTER_")}
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith(("OPENROUTER_", "ELEVENLABS_"))}
+
+
+def sanitize_secrets(text, *extra_secrets):
+    """Scrub API keys, bearer tokens, and configured secrets from diagnostic strings."""
+    if not isinstance(text, str):
+        return ""
+    cleaned = text
+    secrets = [s for s in extra_secrets if isinstance(s, str) and len(s) >= 4]
+    for env_name in ("OPENROUTER_API_KEY", "ELEVENLABS_API_KEY"):
+        val = os.getenv(env_name, "").strip()
+        if len(val) >= 4:
+            secrets.append(val)
+    for secret in sorted(set(secrets), key=len, reverse=True):
+        cleaned = cleaned.replace(secret, "[REDACTED]")
+    cleaned = re.sub(r"\bBearer\s+[A-Za-z0-9._~+/=-]{6,}", "Bearer [REDACTED]", cleaned, flags=re.I)
+    cleaned = re.sub(r"\bsk-(?:or-v1-)?[A-Za-z0-9_-]{12,}\b", "[REDACTED]", cleaned)
+    return cleaned
 
 
 def request_extraction(prompt, key, model, *, metadata=None):
@@ -70,23 +151,41 @@ def request_extraction(prompt, key, model, *, metadata=None):
                               name="projectile_extraction", tokens=MAX_COMPLETION_TOKENS, metadata=metadata)
 
 
-def request_structured(prompt, key, model, *, instructions, schema, name, tokens, retry=True, metadata=None):
+def _strict_schema(node):
+    """Ensure every object in a Pydantic JSON schema lists all properties as required for OpenRouter strict mode."""
+    if isinstance(node, dict):
+        out = {k: _strict_schema(v) for k, v in node.items() if k != "default"}
+        if out.get("type") == "object" and isinstance(out.get("properties"), dict):
+            out["required"] = list(out["properties"].keys())
+            out["additionalProperties"] = False
+        return out
+    if isinstance(node, list):
+        return [_strict_schema(item) for item in node]
+    return node
+
+
+def request_structured(prompt, key, model, *, instructions, schema, name, tokens, retry=True, metadata=None,
+                       reasoning_effort=None, images=(), capture_raw=False):
+    content = [{"type":"text","text":prompt}, *[
+        {"type":"image_url","image_url":{"url":url}} for url in images
+    ]] if images else prompt
     payload = {
         "model": model,
         "stream": False,
         "max_completion_tokens": tokens,
         "provider": {"require_parameters": True, "allow_fallbacks": False},
-        "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": prompt}],
+        "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": content}],
         "response_format": {
             "type": "json_schema",
-            "json_schema": {"name": name, "strict": True, "schema": schema.model_json_schema()},
+            "json_schema": {"name": name, "strict": True, "schema": _strict_schema(schema.model_json_schema())},
         },
     }
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     if not slots.acquire(blocking=False):
         raise InterpretationError("Hay otras interpretaciones en curso. Inténtalo en un momento.")
     try:
-        raw, native = _post(payload, headers, retry=retry and os.getenv("OPENROUTER_RETRY", "1") != "0")
+        raw, native = _post(payload, headers, retry=retry and os.getenv("OPENROUTER_RETRY", "1") != "0",
+                            reasoning_effort=reasoning_effort, metadata=metadata)
     except TimeoutError:
         raise InterpretationError("OpenRouter tardó demasiado en responder. Puedes reintentar.") from None
     except InterpretationError:
@@ -109,6 +208,8 @@ def request_structured(prompt, key, model, *, instructions, schema, name, tokens
         if choice.get("error"):
             raise HTTPFailure(200, choice["error"])
         message = choice["message"]
+        if metadata is not None:
+            metadata["validation"] = "message"
         if (body.get("error") or choice.get("error") or message.get("refusal")
                 or message.get("role") != "assistant"):
             raise ValueError()
@@ -125,21 +226,35 @@ def request_structured(prompt, key, model, *, instructions, schema, name, tokens
             content = message["content"]
         if not isinstance(content, str) or key in content:
             raise ValueError()
+        if capture_raw and metadata is not None:
+            metadata["_raw_content"] = sanitize_secrets(content, key)
+        if metadata is not None:
+            metadata["validation"] = "schema"
         result = schema.model_validate_json(content, strict=True)
         if metadata is not None:
             actual = body.get("model")
             if not isinstance(actual, str) or key in actual or not re.fullmatch(r"[\w.:/-]{1,200}", actual):
                 raise ValueError()
+            if os.getenv("EXPLICAME_STRICT_REMOTE") == "1" and actual != model:
+                raise InterpretationError("El modelo que respondió no es el solicitado.")
             metadata["model"] = actual
-            usage = body.get("usage")
-            if isinstance(usage, dict):
-                for field in ("prompt_tokens", "completion_tokens", "total_tokens", "cost"):
-                    value = usage.get(field)
-                    if type(value) in (int, float) and 0 <= value < float("inf"):
-                        metadata[field] = value
+            metadata["validation"] = "valid"
         return result
     except HTTPFailure as exc:
         logger.warning("%s", exc)
+        raise
+    except ValidationError as exc:
+        if metadata is not None:
+            errors = exc.errors(include_input=False, include_context=False, include_url=False)
+            metadata["validation_errors"] = [
+                {"field": ".".join(str(p) for p in e["loc"][:5]) if e["loc"] and e["loc"][0] in schema.model_fields else None,
+                 "type": e["type"]} for e in errors[:12]]
+            metadata["invalid_fields"] = sorted({
+                field for error in errors
+                if error["loc"] and isinstance(field := error["loc"][0], str) and field in schema.model_fields
+            })
+        raise InterpretationError("OpenRouter HTTP 200. Respuesta incompleta o inválida. Puedes reintentar.") from None
+    except InterpretationError:
         raise
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise InterpretationError("OpenRouter HTTP 200. Respuesta incompleta o inválida. Puedes reintentar.") from None
@@ -201,7 +316,34 @@ def _http_failure(response):
     return HTTPFailure(response.status, error)
 
 
-def _post(payload, headers, *, retry=True):
+def response_usage(raw, receipt, key):
+    """Copy whitelisted telemetry before validation, including truncated responses."""
+    try:
+        if len(raw) > MAX_RESPONSE_BYTES:
+            return
+        body = json.loads(raw)
+        for field, output in (("model", "reported_model"), ("provider", "routing_provider")):
+            value = body.get(field)
+            if isinstance(value, str) and key not in value and re.fullmatch(r"[\w.:/ -]{1,200}", value):
+                receipt[output] = value
+        usage = body.get("usage", {})
+        for field in ("prompt_tokens", "completion_tokens", "total_tokens", "cost"):
+            value = usage.get(field)
+            if type(value) in (int, float) and 0 <= value < float("inf"):
+                receipt[field] = value
+        details = usage.get("completion_tokens_details")
+        reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else None
+        if type(reasoning) is int and 0 <= reasoning <= receipt.get("completion_tokens", -1):
+            receipt["reasoning_tokens"] = reasoning
+            receipt["visible_tokens"] = receipt["completion_tokens"] - reasoning
+        choices = body.get("choices")
+        if isinstance(choices, list) and choices and choices[0].get("finish_reason") in ("stop", "length", "tool_calls", "content_filter", "error"):
+            receipt["finish_reason"] = choices[0]["finish_reason"]
+    except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
+        pass
+
+
+def _post(payload, headers, *, retry=True, reasoning_effort=None, metadata=None):
     model = payload["model"]
     backup = os.getenv("OPENROUTER_FALLBACK_MODEL", "").strip() if retry else ""
     if backup and not re.fullmatch(r"[\w.-]+/[\w.:/-]+", backup, re.ASCII):
@@ -232,13 +374,30 @@ def _post(payload, headers, *, retry=True):
             request["tool_choice"] = {"type": "function", "function": {"name": "select_solver"}}
         if reasoning:
             request["reasoning"] = {"effort": effort, "exclude": True}
-        timeout = 90 if spec["name"] in ("projectile_lesson", "learning_lesson") else TIMEOUT_SECONDS
-        conn = http.client.HTTPSConnection(HOST, timeout=timeout)
+        if reasoning_effort is not None:
+            request["reasoning"] = {"effort": reasoning_effort}
+        limited = os.getenv("EXPLICAME_INFERENCE_LIMIT") is not None
+        if limited:
+            request["provider"] = request["provider"] | {"max_price": {
+                "prompt": 0.4, "completion": 1.6, "request": 0,
+            }}
+        encoded = json.dumps(request).encode()
+        reserved = reserve_request(request, encoded)
+        started = time.perf_counter()
+        receipt = {"schema": spec["name"], "provider": "openrouter", "requested_model": payload["model"],
+                   "sent_model": model, "attempt": attempt,
+                   "effort": request.get("reasoning", {}).get("effort")}
+        timeout = 90 if ("lesson" in spec["name"] or spec["name"] == "academic_plan") else TIMEOUT_SECONDS
+        conn = None
         try:
-            conn.request("POST", PATH, json.dumps(request).encode(), headers)
+            conn = http.client.HTTPSConnection(HOST, timeout=timeout)
+            conn.request("POST", PATH, encoded, headers)
             response = conn.getresponse()
+            receipt["http_status"] = response.status
             if response.status == 200:
-                return response.read(MAX_RESPONSE_BYTES + 1), native
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                response_usage(raw, receipt, headers["Authorization"][7:])
+                return raw, native
             failure = _http_failure(response)
             logger.warning("%s | intento=%d modelo=%s formato=%s razonamiento=%s",
                            failure, attempt, "Qwen4" if model == QWEN else "otro",
@@ -255,7 +414,12 @@ def _post(payload, headers, *, retry=True):
             if backup:
                 model, reasoning = backup, False
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
+            receipt["latency_ms"] = round(1000 * (time.perf_counter() - started))
+            record_request(receipt, reserved)
+            if metadata is not None:
+                metadata.update(receipt)
         time.sleep(int(delay))
 
 

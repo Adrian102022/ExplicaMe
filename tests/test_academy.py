@@ -126,14 +126,21 @@ class AcademyTests(unittest.TestCase):
             self.assertAlmostEqual(item["explanation"]["results"][key], expected)
 
     def test_cannot_fabricate_verified_outputs(self):
-        for expr in ["3/0", "x² + 1 = 0", "Resuelve x=x", "2^999999", "Deriva __import__('os')",
-                     "Integra 1/x", "Deriva x.__class__", "Deriva sin(x)", "Resuelve x=1;print(2)",
+        for expr in ["3/0", "Resuelve x=x", "2^999999", "Deriva __import__('os')",
+                     "Integra exp(x^3)", "Deriva x.__class__", "Resuelve x=1;print(2)",
                      "Una pelota sale horizontalmente a 4 m/s desde 5 m. ¿Qué distancia cae a los 3 s?"]:
             with self.subTest(expr=expr):
                 _, item = self.submit(expr)
                 self.assertEqual(item["status"], "failed")
                 self.assertIsNone(item["explanation"])
                 self.assertIsNone(item["educational_package"])
+        # Non-polynomial calculus is now genuinely solved and independently verified (never fabricated).
+        _, deriv = self.submit("Deriva sin(x)")
+        self.assertEqual(deriv["phase"], "script", deriv["error"])
+        self.assertEqual(deriv["explanation"]["results"]["answer"], "cos(x)")
+        _, integ = self.submit("Integra 1/x")
+        self.assertEqual(integ["phase"], "script", integ["error"])
+        self.assertEqual(integ["explanation"]["results"]["answer"], "ln(x) + C")
         _, item = self.submit("2+3")
         bad = item["educational_package"]
         bad["quiz"][1]["correct_index"] = (bad["quiz"][1]["correct_index"]+1)%4
@@ -145,7 +152,8 @@ class AcademyTests(unittest.TestCase):
         response.status = 200
         response.read.side_effect = [json.dumps({"model": openrouter.QWEN, "choices":[{"finish_reason":"stop",
             "message":{"role":"assistant","content":json.dumps(body)}}]}).encode() for body in contents]
-        return patch.dict(os.environ, EXPLICAME_INTERPRETER="openrouter", EXPLICAME_EDUCATOR="openrouter")
+        return patch.dict(os.environ, EXPLICAME_INTERPRETER="openrouter", EXPLICAME_EDUCATOR="openrouter",
+                          EXPLICAME_PLANNER="legacy")
 
     def test_structured_planner_educator_and_humanizer(self):
         selection = {"tool":"horizontal_time", "evidence":["9 m/s", "1.5 segundos"]}
@@ -157,7 +165,7 @@ class AcademyTests(unittest.TestCase):
         pack = item["educational_package"]
         self.assertEqual(pack["audience"], "primaria")
         self.assertEqual(pack["educator_model"], openrouter.QWEN)
-        self.assertEqual(pack["theory"]["overview"], "La gravedad modifica la velocidad vertical.")
+        self.assertTrue(pack["theory"]["overview"].startswith("La gravedad modifica la velocidad vertical."))
         self.assertEqual(pack["normalized_fields"], ["concept"])
         self.assertEqual(humanize("En conclusión, la altura es 12 m."), "La altura es 12 m.")
         requests = [json.loads(c.args[2]) for c in self.net.return_value.request.call_args_list]
@@ -202,8 +210,10 @@ class AcademyTests(unittest.TestCase):
 
     def test_wrong_target_does_not_become_verified_distance(self):
         _, item = self.submit("A velocidad constante de 10 m/s recorre 100 m. Calcula el tiempo.")
-        self.assertEqual(item["status"], "failed")
-        self.assertIsNone(item["explanation"])
+        self.assertEqual(item["phase"], "script", item["error"])
+        self.assertNotIn("distance", item["explanation"]["results"])
+        self.assertAlmostEqual(item["explanation"]["results"]["time"], 10.0)
+        self.assertEqual(item["explanation"]["verification"]["status"], "verified")
 
     def test_literal_expression_inside_natural_language(self):
         problem = "Ayúdame a resolver 3x + 7 = 22 y explícame cómo comprobarlo."

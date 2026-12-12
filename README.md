@@ -30,6 +30,18 @@ Los archivos adjuntos quedan asociados al proyecto como referencia. El guion se 
 
 ## Coordinador de la Fase 6
 
+Con `EXPLICAME_PLANNER=general` el intérprete remoto recibe el enunciado, selecciona un método registrado y declara el tema, la incógnita y las citas que sustentan su plan. El servidor valida las citas, las dimensiones y las entradas antes de ejecutar Python. Un plan rechazado se guarda en la etapa de interpretación y no llega al agente pedagógico. **Producción → Detalles técnicos** muestra el modelo solicitado, el modelo registrado en la respuesta y el uso que comunica OpenRouter.
+
+Entre los métodos añadidos están las ecuaciones polinómicas reales de grado hasta cuatro, la integral definida de polinomios, la caída desde el reposo y la ley de Ohm despejada en cualquiera de sus tres variables. La probabilidad por conteo requiere casos favorables y posibles equiprobables. El registro se amplía con adaptadores que definen entradas, método y verificación. Las preguntas conceptuales pueden abrir otros temas. La cobertura numérica depende de que exista un método capaz de comprobar la respuesta.
+
+Para resolver un adjunto, deja el enunciado vacío o indica que el ejercicio está en la foto o en el documento. La aplicación lee TXT y hasta tres páginas de PDF con texto. En Windows puede extraer texto de una imagen por OCR. La fuente queda en el proyecto. Un diagrama sin texto comprobable requiere que el usuario transcriba el dato o la relación. `EXPLICAME_VISION=1` permite adjuntar una imagen al intérprete remoto para ayudarle a interpretar el contexto. El servidor sigue exigiendo citas contrastables con el texto que extrajo localmente.
+
+Para una prueba remota sin respaldo ni reintentos usa `OPENROUTER_RETRY=0` y `EXPLICAME_STRICT_REMOTE=1`. Configura la clave en el entorno privado. La bitácora conserva las llamadas desde cada etapa y la aplicación se detiene cuando la interpretación no pasa la validación.
+
+### Narración opcional con ElevenLabs
+
+Configura `EXPLICAME_VOICE_PROVIDER=elevenlabs`, `ELEVENLABS_VOICE_ID` y `ELEVENLABS_API_KEY` en el backend. El valor predeterminado de `ELEVENLABS_MODEL` es `eleven_multilingual_v2`. Una etapa de narración solicita audio con marcas de tiempo y comprueba que se correspondan con el guion. El script `voz.py` de Videos Explicativos Claude convierte el audio a WAV y crea la línea de tiempo que ya usa el renderizador. Si eliges este proveedor y se produce un error, el proyecto conserva el guion y muestra el fallo en la etapa de voz. La opción `sapi` mantiene el ensayo local.
+
 En **Ver problemas disponibles** encontrarás los ejemplos del registro de herramientas. La web consulta `GET /api/projects/capabilities` sin enviar datos a OpenRouter. El selector de nivel adapta el texto y conserva las unidades y el cálculo.
 
 | Área | Qué se puede resolver |
@@ -44,7 +56,9 @@ El coordinador de `backend/academy/coordinator.py` recupera el plan guardado o s
 
 Python valida las citas, hace el cálculo y comprueba los resultados y las claves de práctica. Una pregunta fuera del catálogo puede requerir otra herramienta. Las lecciones conceptuales usan un esquema aparte y se etiquetan como contenido de IA sin verificación matemática. La validación de su estructura no certifica los hechos ni las respuestas de teoría. El historial conserva los distintos formatos de proyecto en el mismo campo de SQLite.
 
-Con ambos agentes remotos y `OPENROUTER_RETRY=0`, un problema admitido y completo requiere dos solicitudes. La planificación admite hasta 500 tokens de salida. La redacción admite hasta 1000 en los nuevos cálculos, 3000 en preguntas conceptuales y 4096 en tiro parabólico. Si falla la redacción de un cálculo y se usa la guía local, el proyecto registra `local_fallback`. Las preguntas conceptuales requieren ambos agentes remotos y se detienen si el contenido falla la validación.
+Con ambos agentes remotos, un cálculo completo normalmente requiere dos solicitudes. La planificación admite hasta 500 tokens de salida y la redacción de cálculos hasta 2,048. El redactor devuelve la apertura, la explicación, una analogía y el cierre. Python prepara las ecuaciones, los ejercicios, las claves y las tarjetas. Si los proveedores no entregan un texto válido, el proyecto registra `local_fallback` y continúa. La ruta de preguntas conceptuales admite hasta 3,000 tokens y requiere una respuesta remota válida.
+
+La web selecciona **Producir sin pausas** por defecto. El servidor aprueba el guion y la voz y termina el encargo aunque cierres la página. Si quieres escuchar la voz antes del render, elige **Revisar guion y voz**. Los proyectos nuevos ofrecen los dos MP4 desde **Lección en video** y **Producción**. El archivo horizontal encuadra la escena vertical sin recortarla.
 
 ### Estudio de contenido
 
@@ -56,7 +70,7 @@ Las rutas predeterminadas son `~/.agents/skills/humanizer`, `~/.agents/skills/co
 
 Un proyecto nuevo con los datos completos requiere dos solicitudes si ambos agentes son remotos. El intérprete selecciona el solver. El redactor recibe el enunciado original, las hipótesis y los resultados verificados. Escribe el resumen, la teoría, las notas de solución, situaciones de práctica, preguntas y frases para la narración. Python intercala esas frases con las cifras verificadas, conserva las señales de escena y guarda el guion en el proyecto y en `engine/voz.txt`. Revisa el guion antes de generar la voz y el video. Estas etapas no consumen solicitudes de OpenRouter.
 
-Para limitar una prueba autorizada, usa `OPENROUTER_RETRY=0` y `OPENROUTER_REASONING=off`. Esto desactiva los reintentos, el cambio de modelo y el razonamiento adicional. Si falla la interpretación, no se llama al redactor. Comprueba que el paquete indique `provider=openrouter` y revisa los modelos registrados para distinguir el resultado remoto de la guía local.
+Para limitar una prueba autorizada usa `OPENROUTER_RETRY=0` y `OPENROUTER_PEDAGOGY_REASONING=none`. Si falla la interpretación, no se llama al redactor. En **Producción** puedes ver qué modelo redactó la explicación y cuándo se usó la guía local.
 
 Prueba completa sin créditos en Windows con las dependencias de video instaladas. Usa SQLite temporal, simula ambas respuestas y genera los dos formatos con voz local.
 
@@ -98,7 +112,7 @@ Para el tiro parabólico el intérprete elige `solve_projectile` o `none`. Las d
 
 Qwen y GPT usan JSON Schema para interpretar y redactar. Con `OPENROUTER_QWEN_EXTRACTION=json_schema` (predeterminado), Qwen devuelve `solve_projectile` o `none` en el campo `tool` sin llamar a funciones. Para probar el formato anterior con la función `select_solver`, configura `OPENROUTER_QWEN_EXTRACTION=tools`. Python valida la selección y calcula todos los valores. Los campos `problem_spec.interpreter_model` y `educational_package.educator_model` guardan el identificador recibido en cada etapa. El contenido local carece de modelo remoto.
 
-El redactor Qwen usa `OPENROUTER_REASONING=low` (también admite medium, high y off). Con reintentos activos, si recibe 400, 404 o 422, prueba una vez sin razonamiento. Se permite un intento adicional con el respaldo por incompatibilidad o por 429, 502 o 503, respetando esperas de hasta dos segundos. Sin respaldo solo se reintentan los errores transitorios. Los límites de salida por solicitud son 500 tokens para interpretación y 4096 para redacción, incluido el razonamiento. Los tiempos de espera por operación son 18 y 90 segundos, respectivamente.
+Para redactar cálculos, Qwen usa `OPENROUTER_PEDAGOGY_REASONING=none`. Si la petición es incompatible con el proveedor, prueba una vez con `low`. Una respuesta truncada o inválida activa un único intento con `OPENROUTER_FALLBACK_MODEL`, cuyo valor predeterminado es `openai/gpt-4.1-mini`. `OPENROUTER_RETRY=0` deja un solo intento remoto. En una prueba controlada de desarrollo, `EXPLICAME_INFERENCE_LIMIT` limita las llamadas del proceso y `EXPLICAME_INFERENCE_LOG` guarda el estado HTTP, el motivo de cierre y el uso que comunica OpenRouter. El registro excluye las credenciales y la respuesta textual.
 
 Solo después de autorizar el consumo, `.\.venv\Scripts\python.exe -m backend.check_openrouter` envía una petición de JSON a Qwen sin respaldo ni reintentos y muestra modelo, validez, latencia y métricas disponibles. Esta prueba no ejecuta el flujo educativo.
 

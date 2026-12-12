@@ -17,7 +17,7 @@ class Datum(Material):
 
 class Plan(Material):
     version: Literal[2] = 2
-    subject: Literal["physics", "math"]
+    subject: Literal["physics", "math", "chemistry", "academic"]
     tool: str
     topic: str
     level: str
@@ -26,6 +26,10 @@ class Plan(Material):
     inputs: dict[str, Datum]
     unknowns: list[str]
     assumptions: list[str]
+    method: str | None = None
+    discipline: str | None = None
+    strategy: dict | None = None
+    missing: list[dict] = Field(default_factory=list)
 
 
 class Step(Material):

@@ -82,6 +82,54 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn(str(self.root), result.text)
         self.assertEqual(self.client.get("/static/" + target.name).status_code, 404)
 
+    def post_form(self, data=None, files=None):
+        # The same fields the creation page sends.
+        fields = {"prompt": DEMO_PROBLEM, "audience": "students", "format": "vertical", "style": "visual",
+                  "subject": "auto", "level": "auto", **(data or {})}
+        return self.client.post("/api/projects", data=fields, files=files)
+
+    def test_form_with_only_the_problem_creates_a_project(self):
+        result = self.post_form()
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(result.json()["attachments"], [])
+        self.assertEqual(result.json()["settings"]["level"], "auto")
+
+    def test_empty_optional_file_inputs_are_not_attachments(self):
+        result = self.post_form(files=[("video", ("", b"", "application/octet-stream")),
+                                       ("materials", ("", b"", "application/octet-stream"))])
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(result.json()["attachments"], [])
+
+    def test_images_and_documents_together_are_accepted(self):
+        image = io.BytesIO()
+        Image.new("RGB", (4, 4), "white").save(image, "PNG")
+        result = self.post_form(files=[
+            ("materials", ("figura.png", image.getvalue(), "image/png")),
+            ("materials", ("guia.pdf", b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n", "application/pdf")),
+            ("materials", ("notas.txt", "Apuntes de clase.".encode(), "text/plain")),
+        ])
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual([(a["name"], a["kind"]) for a in result.json()["attachments"]],
+                         [("figura.png", "material"), ("guia.pdf", "material"), ("notas.txt", "material")])
+
+    def test_form_limits_report_the_specific_problem(self):
+        many = [("materials", (f"{i}.txt", b"reference", "text/plain")) for i in range(5)]
+        result = self.post_form(files=many)
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("hasta cuatro archivos", result.json()["detail"])
+        result = self.post_form(files=many[:4])
+        self.assertEqual(result.status_code, 422)
+        self.assertIn("tres imágenes o documentos", result.json()["detail"])
+        result = self.post_form({"extra": "x", "otro": "y", "uno_mas": "z", "otro_campo": "w"})
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("versiones distintas", result.json()["detail"])
+        result = self.post_form({"prompt": "a" * 40_000})
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("4,000 caracteres", result.json()["detail"])
+        result = self.post_form({"prompt": "a" * 4001})
+        self.assertEqual(result.status_code, 422)
+        self.assertEqual(self.client.get("/api/projects").json(), [])
+
     def test_wrong_upload_type_size_and_file_count(self):
         for name, body, code in (
             ("imagen.png", b"plain text", 422),
@@ -119,6 +167,46 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(self.client.get(route + "/video").status_code, 404)
         self.assertEqual(self.client.get(route + "/download").status_code, 404)
         self.assertEqual(self.client.post(route + "/generate", json={"action": "render"}).status_code, 409)
+
+    def test_timeline_records_each_real_step_in_order(self):
+        _, route = self.create_project()
+        self.assertEqual(self.client.get(route + "/status").json()["timeline"], {})
+        self.assertEqual(self.client.post(route + "/generate").status_code, 202)
+        timeline = self.client.get(route + "/status").json()["timeline"]
+        keys = ["interpret", "solve", "verify", "teach", "materials", "script", "save_package"]
+        self.assertEqual(list(timeline), keys)
+        for key in keys:
+            entry = timeline[key]
+            self.assertEqual(entry["state"], "done", key)
+            self.assertLessEqual(entry["started"], entry["finished"])
+        for earlier, later in zip(keys, keys[1:]):
+            self.assertLessEqual(timeline[earlier]["finished"], timeline[later]["started"])
+        self.assertEqual(timeline["interpret"]["info"]["tool"], "solve_projectile")
+        self.assertEqual(timeline["interpret"]["info"]["interpreter"], "local")
+        self.assertEqual(timeline["verify"]["info"]["status"], "verified")
+        self.assertEqual(timeline["materials"]["info"], {"exercises": 5, "quiz": 5, "cards": 5})
+        self.assertNotIn("voice", timeline)
+
+    def test_timeline_marks_the_failed_step_and_retry_clears_later_steps(self):
+        project, route = self.create_project()
+        with patch("backend.services.education.write_lesson", side_effect=RuntimeError("caída")):
+            self.client.post(route + "/generate")
+        state = self.client.get(route + "/status").json()
+        self.assertEqual(state["status"], "failed")
+        self.assertEqual(state["timeline"]["teach"]["state"], "failed")
+        self.assertNotIn("materials", state["timeline"])
+        self.assertEqual(self.client.post(route + "/generate").status_code, 202)
+        timeline = self.client.get(route + "/status").json()["timeline"]
+        self.assertEqual({entry["state"] for entry in timeline.values()}, {"done"})
+
+    def test_general_tool_reports_inline_verification(self):
+        _, route = self.create_project("Calcula el 15% de 240.")
+        self.assertEqual(self.client.post(route + "/generate").status_code, 202)
+        state = self.client.get(route + "/status").json()
+        self.assertEqual(state["phase"], "script", state["error"])
+        self.assertTrue(state["timeline"]["verify"]["inline"])
+        self.assertEqual(state["timeline"]["verify"]["info"]["within"], "solve")
+        self.assertEqual(state["timeline"]["solve"]["state"], "done")
 
     def test_unsupported_prompt_reports_failure(self):
         _, route = self.create_project("Explica el ciclo del agua.")

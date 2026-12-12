@@ -109,7 +109,7 @@
       <section class="brief" id="brief" aria-labelledby="brief-heading">
         <div class="brief-head">
           <h2 id="brief-heading">¿Qué quieres explicar hoy?</h2>
-          <p id="prompt-help">Escribe un problema de matemáticas o física. Incluye las unidades y lo que quieres calcular.</p>
+          <p id="prompt-help">Escribe el problema o adjunta una foto, un PDF con texto o un archivo TXT. Incluye las unidades y lo que quieres calcular.</p>
         </div>
 
         <form id="create-form" class="brief-desk" enctype="multipart/form-data">
@@ -192,6 +192,7 @@
                   <label><input type="radio" name="subject" value="auto" checked><span>Detectar</span></label>
                   <label><input type="radio" name="subject" value="physics"><span>Física</span></label>
                   <label><input type="radio" name="subject" value="math"><span>Matemáticas</span></label>
+                  <label><input type="radio" name="subject" value="chemistry"><span>Química</span></label>
                 </fieldset>
                 <fieldset class="segmented">
                   <legend>Nivel escolar</legend>
@@ -203,8 +204,8 @@
                 </fieldset>
                 <fieldset class="segmented review-choice">
                   <legend>Revisión</legend>
-                  <label><input type="radio" name="review-mode" value="review" form="review-form" checked><span>Revisar guion y voz</span></label>
-                  <label><input type="radio" name="review-mode" value="auto" form="review-form"><span>Producir sin pausas</span></label>
+                  <label><input type="radio" name="review-mode" value="auto" form="review-form" checked><span>Producir sin pausas</span></label>
+                  <label><input type="radio" name="review-mode" value="review" form="review-form"><span>Revisar guion y voz</span></label>
                 </fieldset>
                 <p class="field-help">El guion se adapta al público; por ahora el video usa una demostración visual. Sin pausas, la producción avanza sola mientras esta página esté abierta.</p>
               </div>
@@ -268,6 +269,38 @@
       </header>
       <p class="error" id="project-error" role="alert" hidden></p>
 
+      <section class="workflow" id="workflow" data-pane="produccion" aria-labelledby="workflow-heading" hidden>
+        <div class="wf-intro">
+          <h2 id="workflow-heading" class="pane-title">Cómo se produce tu explicación</h2>
+          <p id="wf-summary" role="status"></p>
+        </div>
+        <ul class="wf-legend" aria-label="Estados">
+          <li data-state="pending">Pendiente</li>
+          <li data-state="running">En proceso</li>
+          <li data-state="waiting">Espera tu revisión</li>
+          <li data-state="done">Completado</li>
+          <li data-state="failed">Error</li>
+        </ul>
+        <div class="wf-canvas">
+          <svg class="wf-wires" aria-hidden="true"></svg>
+          <ol class="wf-phases"></ol>
+        </div>
+        <p class="wf-hint">Pulsa una etapa para ver qué hace, quién interviene y cuánto tardó.</p>
+      </section>
+
+      <dialog class="wf-panel" id="wf-panel" aria-labelledby="wf-panel-title">
+        <div class="wf-panel-inner">
+          <header class="wf-panel-head">
+            <div>
+              <p class="wf-panel-state"></p>
+              <h2 id="wf-panel-title"></h2>
+            </div>
+            <button class="icon-button wf-panel-close" type="button" aria-label="Cerrar detalles"><svg aria-hidden="true"><use href="/static/assets/icons.svg#close"/></svg></button>
+          </header>
+          <div class="wf-panel-body"></div>
+        </div>
+      </dialog>
+
       <div class="ws-body" id="agent-turn" hidden>
         <nav class="package-nav" aria-label="Materiales del paquete">
           <p class="block-label">Paquete</p>
@@ -282,8 +315,11 @@
               <div id="project-action"></div>
             </article>
             <section class="production" id="progress" aria-labelledby="production-heading" hidden>
-              <h2 id="production-heading" class="pane-title">Bitácora de producción</h2>
-              <ol id="stages" class="log"></ol>
+              <details class="disclosure production-details">
+                <summary><span id="production-heading">Detalles de producción</span> <svg class="chevron" aria-hidden="true"><use href="/static/assets/icons.svg#down"/></svg></summary>
+                <p class="field-help">Bitácora de producción: cada tarea, quién la hizo y su resultado.</p>
+                <ol id="stages" class="log"></ol>
+              </details>
             </section>
           </section>
 
@@ -292,6 +328,7 @@
               <div class="section-head">
                 <div><h2 id="video-heading" class="pane-title">Video de ensayo</h2><p id="duration"></p></div>
                 <a class="button primary" id="download"><svg aria-hidden="true"><use href="/static/assets/icons.svg#download"/></svg> Descargar MP4</a>
+                <a class="button secondary" id="download-other" hidden></a>
               </div>
               <div class="video-frame"><video id="player" controls playsinline preload="metadata" aria-label="Video de ensayo"></video></div>
               <p class="field-help">La narración usa la voz de Windows para esta versión de ensayo.</p>

@@ -54,6 +54,9 @@ def build_job(out: Path, problem_text: str, solution: dict, script: dict, templa
                if visual and visual.get("concept") else
                "Datos del enunciado en problem.json. Cálculos y fórmulas de Python en solution.json. "
                "Las hipótesis y comprobaciones del proyecto web están en intelligence.json.")
+    if visual and visual.get("fall"):
+        sources += ("\n\nModelo de caída libre desde el reposo y aceleración terrestre aproximada. "
+                    "[NASA Glenn](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/motion-of-free-falling-object/)")
     (out / "fuentes.md").write_text("# Fuentes\n\n" + sources + "\n", "utf-8")
     plan = SHOT_PLAN
     if production is not None:

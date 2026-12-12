@@ -155,28 +155,55 @@ class OpenRouterTests(unittest.TestCase):
         self.assertNotIn("response_format", request)
 
     def test_reasoning_downgrade_then_backup_records_returned_model(self):
-        from backend.services.pedagogy import local_lesson, write_lesson
+        from backend.services.pedagogy import write_lesson
+        from tests.test_education import EducationTests
         with patch.dict(os.environ, EXPLICAME_INTERPRETER="local"):
             spec = interpret("Una pelota sale del suelo a 20 m/s con 40°.")
-        lesson = local_lesson(spec, "students")
+        lesson = EducationTests.teaching_fixture()
         rejected, unavailable, backup = Mock(status=400), Mock(status=503), Mock(status=200)
         unavailable.getheader.return_value = "0"
         actual = "openai/gpt-4.1-mini-2025-04-14"
         backup.read.return_value = json.dumps({"model": actual, "choices": [{"finish_reason": "stop",
-            "message": {"role": "assistant", "content": lesson.model_dump_json()}}]}).encode()
+            "message": {"role": "assistant", "content": json.dumps(lesson)}}]}).encode()
         self.connection.getresponse.side_effect = [rejected, unavailable, backup]
         with patch.dict(os.environ, EXPLICAME_EDUCATOR="openrouter", OPENROUTER_MODEL=openrouter.QWEN,
-                        OPENROUTER_FALLBACK_MODEL="openai/gpt-4.1-mini", OPENROUTER_REASONING="low"):
-            _, provider, model = write_lesson(spec, "students", calculate(spec)[0]["steps"])
+                        OPENROUTER_FALLBACK_MODEL="openai/gpt-4.1-mini", OPENROUTER_PEDAGOGY_REASONING="none", OPENROUTER_RETRY="1"):
+            _, provider, model, _ = write_lesson(spec, "students", calculate(spec)[0])
         self.assertEqual((provider, model), ("openrouter", actual))
         a, b, c = [json.loads(call.args[2]) for call in self.connection.request.call_args_list]
-        self.assertEqual(a["reasoning"]["effort"], "low")
-        self.assertEqual([r["max_completion_tokens"] for r in (a, b, c)], [4096] * 3)
+        self.assertEqual(a["reasoning"]["effort"], "none")
+        self.assertEqual([r["max_completion_tokens"] for r in (a, b, c)], [2048] * 3)
         self.assertEqual(b["model"], openrouter.QWEN)
         self.assertEqual(c["model"], "openai/gpt-4.1-mini")
-        for request in [b, c]:
-            self.assertNotIn("reasoning", request)
+        self.assertEqual(b["reasoning"]["effort"], "low")
+        self.assertNotIn("reasoning", c)
+        for request in [a, b, c]:
             self.assertEqual(request["response_format"]["type"], "json_schema")
+
+    def test_truncated_educator_tries_backup_once_and_keeps_usage(self):
+        from backend.services.pedagogy import write_lesson
+
+        with patch.dict(os.environ, EXPLICAME_INTERPRETER="local"):
+            spec = interpret("Una pelota sale del suelo a 20 m/s con 40°.")
+        truncated, invalid = Mock(status=200), Mock(status=200)
+        truncated.read.return_value = json.dumps({
+            "model": openrouter.QWEN, "choices": [{"finish_reason": "length", "message": {}}],
+            "usage": {"completion_tokens": 2048, "cost": .00018,
+                      "completion_tokens_details": {"reasoning_tokens": 2000}},
+        }).encode()
+        invalid.read.return_value = b'{"choices":[]}'
+        self.connection.getresponse.side_effect = [truncated, invalid]
+        attempts = []
+        with patch.dict(os.environ, EXPLICAME_EDUCATOR="openrouter", OPENROUTER_MODEL=openrouter.QWEN,
+                        OPENROUTER_FALLBACK_MODEL=openrouter.BACKUP, OPENROUTER_RETRY="1"):
+            _, provider, model, script = write_lesson(spec, "students", calculate(spec)[0], attempts=attempts)
+        self.assertEqual(self.connection.request.call_count, 2)
+        self.assertEqual([a["sent_model"] for a in attempts], [openrouter.QWEN, openrouter.BACKUP])
+        self.assertEqual(attempts[0]["finish_reason"], "length")
+        self.assertEqual(attempts[0]["visible_tokens"], 48)
+        self.assertEqual(attempts[0]["cost"], .00018)
+        self.assertEqual((provider, model), ("local_fallback", None))
+        self.assertIn("alcance", script["text"])
 
     def test_single_attempt_mode_blocks_model_and_reasoning_retries(self):
         from backend.services.pedagogy import write_lesson
@@ -191,7 +218,7 @@ class OpenRouterTests(unittest.TestCase):
                 interpret("Una pelota sale del suelo a 20 m/s con 40°.")
             self.connection.request.assert_called_once()
             self.response.status = 422
-            _, provider, model = write_lesson(spec, "students", calculate(spec)[0]["steps"])
+            _, provider, model, _ = write_lesson(spec, "students", calculate(spec)[0])
             self.assertEqual((provider, model), ("local_fallback", None))
             self.assertEqual(self.connection.request.call_count, 2)
 

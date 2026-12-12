@@ -8,6 +8,7 @@
 #step,#detail,#formula,#answer,#operation,#counter{position:absolute;left:85px;width:875px;text-align:center}
 #step,#counter{font:700 39px Mono;color:#b7e9cc;letter-spacing:2px;text-transform:uppercase}
 #step{top:421px}#counter{top:1190px}
+#counter{text-transform:none}
 #formula,#operation,#answer{font:700 74px Bricolage;overflow-wrap:anywhere;line-height:1.08;transform:translateY(-50%)}
 #formula{top:715px}#operation{top:900px;color:#afddca}#answer{top:1100px;color:var(--acento)}
 #detail{top:1255px;font:700 49px Figtree;color:#ffe2cb}
@@ -29,22 +30,60 @@
  <path d="M0 575H185L203 596H0Z" fill="#adc679"/>
  <path d="M0 575H182" stroke="#d4e295" stroke-width="8"/>
  <g fill="none" stroke-width="5" stroke-linecap="round">
-  <path d="M204 540H872V1100" stroke="#e8faf3" stroke-opacity=".5" stroke-dasharray="9 18"/>
-  <path d="M204 540Q538 540 872 1100" stroke="#ff8a5b" stroke-opacity=".28"/>
+  <g id="projectile-guide">
+   <path d="M204 540H872V1100" stroke="#e8faf3" stroke-opacity=".5" stroke-dasharray="9 18"/>
+   <path d="M204 540Q538 540 872 1100" stroke="#ff8a5b" stroke-opacity=".28"/>
+  </g>
   <path id="trace" stroke="#ff8a5b" stroke-width="9"/>
   <path id="travel" stroke="#7fd7ff"/><path id="fall" stroke="#ffba81"/>
  </g>
  <text x="533" y="492" fill="#9ee3ff" text-anchor="middle" font-family="Mono" font-size="46" id="dx"></text>
  <text x="938" y="814" text-anchor="middle" transform="rotate(-90 938 814)" fill="#ffdfbd" font-family="Mono" font-size="44" id="dy"></text>
+ <g id="fall-guide" style="display:none">
+  <path d="M302 540V1100" stroke="#ddfbef" stroke-width="4" stroke-dasharray="9 13" opacity=".65"/>
+  <path d="M164 1136H1080" stroke="#c1d498" stroke-width="7"/>
+  <ellipse id="shadow" cx="302" cy="1136" rx="47" ry="7" fill="#081914"/>
+  <g id="positions" fill="#ffd8ae" stroke="#ff935e" stroke-width="3"/>
+  <g transform="translate(-18 0)">
+  <rect x="397" y="552" width="600" height="499" rx="38" fill="url(#plate)" stroke="#689a81" stroke-width="3"/>
+  <g font-family="Mono" text-anchor="middle">
+   <text id="fall-height" x="697" y="658" fill="#fff0d4" font-size="54"/>
+   <text id="fall-gravity" x="697" y="738" fill="#b7e9cc" font-size="44"/>
+   <path d="M464 792H930" stroke="#76a590" stroke-width="3"/>
+   <text id="fall-law" x="697" y="898" fill="#ffac7a" font-size="54"/>
+   <text id="fall-value" x="697" y="983" fill="#fff" font-size="40"/>
+  </g>
+  </g>
+ </g>
  <g id="sphere">
    <circle r="35" fill="url(#ball)" stroke="#fdf9e4" stroke-width="2"/>
    <path d="M-23 -26Q2 0 -23 26M23 -26Q-2 0 23 26" stroke="#cb3838" stroke-width="5" stroke-dasharray="4 3" fill="none"/>
+ </g>
+</g>
+<g id="force-scene" style="display:none">
+ <path d="M55 965H1025" stroke="#9cc7ae" stroke-width="6"/>
+ <path d="M100 988H1010" stroke="#557d69" stroke-width="5" stroke-dasharray="20 22"/>
+ <g id="crate">
+  <path d="M-44 755H-12L15 822L56 922H201" fill="none" stroke="#e0e3da" stroke-width="10" stroke-linecap="round"/>
+  <path d="M5 800H224L200 898H48Z" fill="url(#rock)" stroke="#efd7ac" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M30 832H210M44 868H202M80 803L99 895M144 803L150 895" stroke="#8e614c" stroke-width="5"/>
+  <circle cx="69" cy="945" r="19" fill="#263931" stroke="#e0e3da" stroke-width="6"/>
+  <circle cx="183" cy="945" r="19" fill="#263931" stroke="#e0e3da" stroke-width="6"/>
+  <text id="mass-label" x="118" y="861" text-anchor="middle" font-family="Mono" font-size="45" fill="#fff6d8" stroke="#5c3b30" stroke-width="6" paint-order="stroke"></text>
+  <path id="force-arrow" d="M234 862H400M376 839L400 862 376 885" fill="none" stroke="#ff8a5b" stroke-width="11" stroke-linejoin="round"/>
  </g>
 </g>
 <g id="board">
  <rect x="47" y="577" width="963" height="626" rx="54" fill="url(#plate)" stroke="#537265" stroke-width="3"/>
  <path id="rule" d="M124 995H918" stroke="#92cbae" stroke-width="4"/>
  <g id="dots" fill="#70b699"></g>
+</g>
+<g id="circuit" style="display:none">
+  <path d="M260 680H468l16-30 27 60 27-60 27 60 27-60 17 30H820V1060H562m-44 0H260V680" stroke="#b4d8c9" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M518 1015v90m44-70v50" stroke="#ffab82" stroke-width="9"/>
+  <text x="542" y="612" fill="#fff3d5" text-anchor="middle" font-family="Mono" font-size="39">Resistencia</text>
+  <text x="545" y="1150" fill="#fff3d5" text-anchor="middle" font-family="Mono" font-size="38">Fuente</text>
+  <circle id="circuit-charge" r="12" fill="#ffad7c"/>
 </g>
 </g></svg>
 <div id="title" class="titular"></div>
@@ -61,8 +100,32 @@ X.listo(() => {
   const accent = document.createElement('em');
   accent.textContent = title.pop();
   $('title').append(title.join(' ') + ' ',accent);
-  $('motion').style.display = N.motion ? '' : 'none';
-  $('board').style.display = N.motion ? 'none' : '';
+  $('motion').style.display = N.motion || N.fall ? '' : 'none';
+  $('board').style.display = N.motion || N.fall || N.force || N.circuit ? 'none' : '';
+  const marks=[];
+  if(N.fall){
+    $('projectile-guide').style.display='none';
+    $('fall-guide').style.display='';
+    $('step').style.top='354px';
+    $('sphere').querySelector('path').style.display='none';
+    $('step').style.textTransform='none';
+    $('fall-height').textContent='h = '+fmt(N.inputs.height)+' m';
+    $('fall-gravity').textContent='g = '+fmt(N.inputs.gravity)+' m/s²';
+    for(let i=0;i<5;i++){
+      const mark=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      mark.setAttribute('cx',302); mark.setAttribute('cy',540+560*(i/5)**2);
+      mark.setAttribute('r',10); $('positions').append(mark); marks.push(mark);
+    }
+  }
+  if (N.circuit) {
+    $('circuit').style.display = '';
+    $('step').style.textTransform = 'none';
+  }
+  if (N.force) {
+    $('force-scene').style.display = '';
+    $('mass-label').textContent = fmt(N.inputs.mass) + ' kg';
+    $('step').style.textTransform = 'none';
+  }
   const stops = [0,...times];
   stops.forEach((t,i)=>X.sonido(t,i%2?'pop':'whoosh',.55));
   const cam = stops.map((t,i)=>({t,x:540,y:960,z:i%2?1.015:1}));
@@ -83,7 +146,34 @@ X.listo(() => {
     $('bar').style.width = 100*t/X.dur+'%';
     $('title').style.transform='scale('+(1+.025*Math.sin(t*.8)-.07*Math.exp(-t*5))+')';
     X.camara($('cam'),t,cam);
-    if(N.motion){
+    if(N.fall){
+      const u = Math.min(1, X.seg(t,times[0],times[4]));
+      const seconds = N.duration*u, y = 540+560*u*u;
+      $('sphere').setAttribute('transform','translate(302 '+y+')');
+      $('trace').setAttribute('d','M302 540V'+y);
+      marks.forEach((m,i)=>m.style.opacity=u>i/5?1:0);
+      $('shadow').style.opacity=.12+.8*u**6;
+      const timeProblem=N.frames.at(-1).formula.startsWith('t =');
+      $('step').textContent=t<times[0]?'Desde el reposo':t<times[4]?'Cámara lenta':'Contacto con el suelo';
+      $('fall-law').textContent=t<times[1]?'v₀ = 0':t<times[2]?'d = gt²/2':
+        timeProblem && t<times[3]?'t² = 2h/g':N.frames.at(-1).formula;
+      $('fall-value').textContent=t<times[2]?'v = '+fmt(N.inputs.gravity*seconds)+' m/s':
+        timeProblem && t<times[3]?'t² ≈ '+fmt(N.duration**2)+' s²':
+        timeProblem?'t ≈ '+N.duration.toFixed(2).replace('.',',')+' s':N.answers[0];
+      $('travel').style.display = $('fall').style.display = 'none';
+      $('dx').textContent = '';
+      $('dy').textContent = '';
+      $('counter').textContent = 't ≈ '+seconds.toFixed(2).replace('.',',')+' s';
+      $('detail').textContent = 'Descenso · '+fmt(N.inputs.gravity*seconds**2/2)+' m';
+    }else if(N.circuit){
+      const phase=((t*.57)%1)*4;
+      const edge=Math.floor(phase), u=phase-edge;
+      const coords=[[260+560*u,680],[820,680+380*u],[820-560*u,1060],[260,1060-380*u]];
+      $('circuit-charge').setAttribute('cx',coords[edge][0]);
+      $('circuit-charge').setAttribute('cy',coords[edge][1]);
+      $('step').textContent = N.circuit_formula;
+      $('detail').textContent = t < times[4] ? 'Relación eléctrica' : N.answers[0];
+    }else if(N.motion){
       const u = t<times[0] ? .16*X.seg(t,0,times[0]) : .16+.84*X.seg(t,times[0],times[4]);
       const x=204+668*u,y=540+560*u*u;
       $('sphere').setAttribute('transform','translate('+x+' '+y+') rotate('+360*u+')');
@@ -96,6 +186,12 @@ X.listo(() => {
       $('counter').textContent='t = '+fmt(seconds)+' s';
       $('detail').textContent=t<times[2]?'x = vₓ · t':t<times[4]?'d = g · t² / 2':
         N.inputs.time?'Avance y descenso':'Rapidez · '+N.frames.at(-1).answer;
+    }else if(N.force){
+      const u=X.seg(t,times[1],times[4]);
+      $('crate').setAttribute('transform','translate('+(125+430*u*u)+' 0)');
+      $('force-arrow').style.opacity=.25+.75*X.seg(t,times[1],times[1]+.5);
+      $('step').textContent=t<times[1]?'Masa y aceleración':'F = m · a';
+      $('detail').textContent=t<times[4]?'a = '+fmt(N.inputs.acceleration)+' m/s²':N.answers[0];
     }else{
       const progress=X.seg(t,times[0],times[3]);
       const i=N.concept ? Math.max(0,times.findLastIndex(s=>t>=s)) :

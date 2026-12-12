@@ -2,7 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 
-QuantityName = Literal["speed", "angle", "height", "gravity", "time", "mass", "acceleration", "current", "resistance"]
+QuantityName = Literal["speed", "angle", "height", "gravity", "time", "mass", "acceleration", "current", "resistance",
+                       "voltage", "molar_mass", "amount", "radius"]
 Unknown = Literal["vx", "vy0", "t_apex", "h_max", "t_flight", "range", "impact_speed", "impact_angle_deg"]
 ObjectName = Literal["balón", "pelota", "piedra", "proyectil", "flecha", "bala", "cohete"]
 
@@ -54,13 +55,13 @@ class ProblemSpec(BaseModel):
 
 
 class Clarification(BaseModel):
-    field: QuantityName
+    field: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,40}$")
     question: str
     unit: str
 
 
 class ClarificationReply(BaseModel):
-    field: QuantityName
+    field: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,40}$")
     answer: str = Field(min_length=1, max_length=80)
 
     @field_validator("answer", mode="before")
